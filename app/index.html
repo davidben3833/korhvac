@@ -1457,7 +1457,7 @@ const EMAIL_EVENTS=[['JOB UPDATES — from info@'],['scheduled','Appointment con
  ['BILLING — from billing@ (to billing email)'],['invoice','New invoice with PDF (10 min after it’s created)'],['pay_reminder','Payment reminders (3 days before, due date, 7/14/30 days late — 9 AM)'],['receipt','Payment receipt'],
  ['ESTIMATES — office from estimating@, technician from service@'],['estimate','Proposal sent'],['estimate_followup','Proposal follow-up after 3 and 7 days (10 AM)'],
  ['TECHNICIANS — from service@ (to the tech’s email, any hour)'],['tech_assigned','New job assigned'],['tech_changed','Job date / time / address changed'],['tech_removed','Job removed or canceled'],['tech_daily','Today’s jobs (6 AM)'],
- ['OFFICE ALERTS — to info@'],['office_request','New service request from the portal'],['office_estimate','Proposal approved / declined by the customer'],['office_daily','Daily summary (7 AM)'],['office_weekly','Weekly report (Monday 7 AM)']];
+ ['OFFICE ALERTS — to info@'],['office_request','New service request from the portal'],['thank_estimate','Thank-you to the customer when they sign a proposal (with signed PDF)'],['thank_agreement','Thank-you to the customer when they sign a maintenance contract (with signed PDF)'],['office_estimate','Proposal approved / declined by the customer'],['office_daily','Daily summary (7 AM)'],['office_weekly','Weekly report (Monday 7 AM)']];
 const emailCfg=()=>S.settings.find(x=>x.id==='email')||{enabled:true,events:{},templates:{},from:{}};
 let EMAIL_DEF=null,EMAIL_LOG=[];
 async function loadEmailInfo(){if(!sb)return;try{const[d,l]=await Promise.all([EMAIL_DEF?{data:EMAIL_DEF}:sb.rpc('email_defaults'),sb.from('email_queue').select('id,created_at,kind,status,error,to_addr,from_addr,subject,send_after,sent_at,customer_id').order('created_at',{ascending:false}).limit(60)]);
@@ -1831,8 +1831,11 @@ function mcSync(){const a=edit.obj,p=a.mc;if(!el('mc_rate'))return;grab(a,['cust
     const ut=el(`mu_tier_${n}`);if(ut)u.tier=ut.value?+ut.value:'';
     const N=mcN(a),T=mcTier(a,u);for(let i=0;i<N;i++){const e=el(`mu_h_${n}_${i}`);if(e){u.th=u.th||{};if(!u.th[T])u.th[T]=mcUnitHours(a,u,T).slice();u.th[T][i]=e.value.trim()===''?'':+e.value}const x=el(`mu_x_${n}_${i}`);if(x){u.extra=u.extra||[];u.extra[i]=+x.value||0}}
     (u.tasks||[]).forEach((t,k)=>{const a1=el(`mt_t_${n}_${k}`),c=el(`mt_c_${n}_${k}`),f=el(`mt_f_${n}_${k}`);if(a1)t[0]=a1.value;if(c)t[1]=+c.value||0;if(f)t[2]=f.value;const r=el(`mt_r_${n}_${k}`);if(r)t[3]=+r.value})})}
+function sigBanner(o,col){const g=o.signature;if(!g&&!o.approvedBy)return '';const when=g?g.at:o.approvedAt;
+  return `<div class="treq" style="margin-bottom:10px;background:#e7f6ee;border-color:#1f9d55">✍️ <b>${g?'Signed':'Approved'} by ${esc(g?g.name:o.approvedBy)}</b>${g&&g.title?', '+esc(g.title):''}${when?' · '+new Date(when).toLocaleString([], {dateStyle:'medium',timeStyle:'short'}):''}${g&&g.email?' · '+esc(g.email):''}${g&&g.ip?' · IP '+esc(g.ip):''}${o.signedPdf?` · <a href="#" onclick="openSigned('${o.signedPdf}');return false">📄 Signed PDF</a>`:''}${!g?'<span class="mut small"> (approved in the portal before signatures were added)</span>':''}</div>`}
+async function openSigned(path){try{const{data,error}=await sb.storage.from('proposal-pdfs').createSignedUrl(path,3600);if(error)throw error;window.open(data.signedUrl,'_blank')}catch(e){toast(e.message)}}
 function mcDraw(){const a=edit.obj,p={...MC_DEF,...a.mc},isNew=!byId('agreements',a.id),c=byId('customers',a.customerId)||{},cal=mcCalc(a),dates=mcDates(a),sch=mcSchedule(a);
-  modal(`<h2><span>${isNew?'New Maintenance Contract':'Maintenance Contract '+esc(a.number)} ${!isNew?badge(a.status):''}</span><button class="sm" onclick="closeM()">✕</button></h2>
+  modal(`<h2><span>${isNew?'New Maintenance Contract':'Maintenance Contract '+esc(a.number)} ${!isNew?badge(a.status):''}</span><button class="sm" onclick="closeM()">✕</button></h2>${sigBanner(a,'agreements')}
   <div class="fg"><div class="span2"><label>Customer *</label><select id="f_customerId" onchange="mcSync();edit.obj.siteId='';edit.obj.site=(byId('customers',this.value)||{}).address||'';if(!edit.obj.mc.units.length)mcFromEquip(edit.obj);mcDraw()">${custOpts(a.customerId)}</select></div>
    <div><label>Status</label><select id="f_status">${opts(['Draft','Sent','Active','Declined','Expired','Canceled'],a.status)}</select></div>
    <div class="span2"><label>Location</label>${siteOpts(a.customerId,a.site)}<input id="mc_site" value="${esc(a.site??c.address??'')}" ${custSites(a.customerId).length?'style="margin-top:4px"':''}></div>
@@ -2301,7 +2304,7 @@ function openEst(id,pre){
   if(!e.options){e.options=[{name:'Option 1',desc:'',items:e.items||[]}]}
   edit={col:'estimates',obj:e};drawEst();}
 function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
-  modal(`<h2>${isNew?'New Proposal':'Proposal '+esc(e.number)} ${!isNew?badge(e.status):''}<button class="sm" onclick="closeM()">✕</button></h2>
+  modal(`<h2>${isNew?'New Proposal':'Proposal '+esc(e.number)} ${!isNew?badge(e.status):''}<button class="sm" onclick="closeM()">✕</button></h2>${sigBanner(e,'estimates')}
   ${e.byTech?`<div class="treq pending" style="margin-bottom:10px">🛠️ <b>Requested by ${esc(e.techName||'technician')}</b> from job <a href="#" onclick="${e.jobId&&byId('jobs',e.jobId)?`openJob('${e.jobId}')`:''};return false">#${esc(e.jobNumber||'')}</a> · Urgency: <b>${esc(e.urgency||'Normal')}</b>${e.techHours?` · ${esc(e.techHours)} hrs labor`:''}
     ${e.techNotes?`<div style="margin-top:4px">“${esc(e.techNotes)}”</div>`:''}<div class="small mut" style="margin-top:4px">Prices were filled from the price book — review them, then email it. It goes out from service@korhvac.com. The tech never sees prices.</div></div>`:''}
   <div class="fg"><div class="span2"><label>Customer *</label><select id="f_customerId">${custOpts(e.customerId)}</select></div>
