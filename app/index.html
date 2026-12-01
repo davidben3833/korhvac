@@ -1826,7 +1826,7 @@ function openAgr(id,pre){const a=id?JSON.parse(JSON.stringify(byId('agreements',
   a.mc.units.forEach(u=>{if(u.hours&&!u.th){u.th={[mcTier(a,u)]:u.hours};delete u.hours}(u.tasks||[]).forEach(t=>{if(t[3]==null)t[3]=mcTierOf(t[0])})});
   if(!a.mc.units.length&&a.customerId&&!id)mcFromEquip(a);edit={col:'agreements',obj:a};mcDraw()}
 function mcFromEquip(a){const eq=S.equipment.filter(e=>e.customerId===a.customerId&&(!a.siteId||!e.siteId||e.siteId===a.siteId));eq.forEach(e=>a.mc.units.push(mcNewUnit(mcGuessType(e),e)))}
-function mcSync(){const a=edit.obj,p=a.mc;if(!el('mc_rate'))return;grab(a,['customerId','status','number','name','start','end','techId','emailTo','emailCc']);a.date=v('f_date')||a.date;
+function mcSync(){const a=edit.obj,p=a.mc;if(!el('mc_rate'))return;if(el('mc_photoreq'))p.photosRequired=v('mc_photoreq')==='1';grab(a,['customerId','status','number','name','start','end','techId','emailTo','emailCc']);a.date=v('f_date')||a.date;
   {const tr=el('mc_tier');if(tr&&+tr.value!==+p.tier){p.tier=+tr.value;const fe0=el('mc_final');if(fe0)fe0.removeAttribute('id')}}
   {const fe=el('mc_final');if(fe){p.finals=p.finals||{};const t0=+(p.tier||2);if(fe.value.trim()==='')delete p.finals[t0];else p.finals[t0]=+fe.value}}
   ['rate','svcRate','emRate','emMin','resp','interest','initial','county'].forEach(k=>{const e=el('mc_'+k);if(e)p[k]=k==='county'?e.value.trim():e.value.trim()===''?'':+e.value});
@@ -1849,7 +1849,7 @@ function mcDraw(){const a=edit.obj,p={...MC_DEF,...a.mc},isNew=!byId('agreements
    <div><label>Start</label><input type="date" id="f_start" value="${esc(a.start)}" onchange="mcSync();edit.obj.end=addDays(addMonths(this.value,12),-1);mcDraw()"></div><div><label>End</label><input type="date" id="f_end" value="${esc(a.end)}"></div>
    <div><label>Visits</label><select id="mc_freq" onchange="mcSync();edit.obj.mc.units.forEach(u=>{u.th=null;u.extra=null;(u.tasks||[]).forEach(t=>t.length=Math.min(t.length,4))});mcDraw()">${opts(Object.keys(MC_FREQ),p.freq)}</select></div>
    <div><label>Labor rate $/hr</label><input id="mc_rate" value="${esc(p.rate)}" oninput="mcSync();mcTotals()"></div>
-   <div><label>Filters</label><select id="mc_filters">${['client','included'].map(x=>`<option value="${x}" ${p.filters===x?'selected':''}>${x==='client'?'Client provides filters':'Filters included (add cost per visit)'}</option>`).join('')}</select></div>
+   <div><label>Filters</label><select id="mc_filters">${['client','included'].map(x=>`<option value="${x}" ${p.filters===x?'selected':''}>${x==='client'?'Client provides filters':'Filters included (add cost per visit)'}</option>`).join('')}</select></div><div><label>Visit photos</label><select id="mc_photoreq"><option value="">Only for problems / not done</option><option value="1" ${p.photosRequired?'selected':''}>Required for every unit</option></select></div>
    <div><label>Assigned tech</label><select id="f_techId">${techOpts(a.techId,'Any')}</select></div>
    <div><label>Service level</label><select id="mc_tier" onchange="mcSync();mcDraw()">${[1,2,3].map(t=>`<option value="${t}" ${+p.tier===t?'selected':''}>${MC_TIERS[t]}</option>`).join('')}</select></div>
    <div class="span2"><label style="display:flex;gap:6px;align-items:center;font-weight:400;color:var(--txt);margin-top:22px"><input type="checkbox" id="mc_offerTiers" style="width:auto" ${p.offerTiers!==false?'checked':''}> Show all 3 tiers in the PDF (Tier 2 marked; the customer can switch tiers in the portal)</label></div>
