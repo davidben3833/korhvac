@@ -599,14 +599,40 @@ function pdfView(u,name){const m=document.createElement('div');m.style.cssText='
 async function rbOpenFile(path,name){const o=await api.signed([path]).catch(()=>({}));if(o[path])pdfView(o[path],name||path.split('/').pop().replace(/^[0-9a-f]{8}-/,''));else toast('Could not open the file')}
 async function rbPricing(id){try{await api.reqPricing(id);await refresh();openRb(id);toast('Sent — we’ll get pricing from our suppliers')}catch(e){toast(e.message)}}
 /* ---- options side by side: our price, program check per unit, submittal + AHRI per unit (no supplier prices) ---- */
+/* ===== NJ program minimum efficiencies — by unit type and size (David's table) ===== */
+const EFF_STD={
+ 'Split heat pump':[[5.4,15,10.5,7.8],[11.25,14.6,11.3,3.5],[20,14,10.9,3.36],[1e9,12.3,9.3,3.2]],
+ 'Packaged heat pump':[[5.4,14.05,10.5,7.05],[1e9,14.6,11.3,3.57]],
+ 'Split w/ electric resistance':[[5.4,14.05,10.5],[11.25,15.5,11.8],[20,14.9,11.6],[63,13.2,10],[1e9,12.5,9.7]],
+ 'Packaged unit (gas/electric heat)':[[5.4,14.05,10.5],[11.25,15.3,11.6],[20,14.7,11.3],[63,13,9.8],[1e9,12.3,9.5]]};
+const EFF_SIZES={5.4:'0–5.4 T',11.25:'5.4–11.2 T',20:'11.2–20 T',63:'20–63 T'};
+function effCat(type,fuel,rt){const t=String(type||'').toLowerCase(),f=String(fuel||'').toLowerCase();rt=rt||{};const hp=/heat ?pump|\bhp\b/.test(t+' '+f)||(+rt.hspf2||+rt.hspf||+rt.cop)>0;
+ if(/furnace/.test(t))return 'Furnace';
+ if(/mini|vrf|heat pump/.test(t))return 'Split heat pump';
+ if(/rtu|packaged|ptac|doas/.test(t))return hp?'Packaged heat pump':'Packaged unit (gas/electric heat)';
+ if(/condens|split|air handler/.test(t))return hp?'Split heat pump':'Split w/ electric resistance';
+ return null}
+/* returns {cat, size, req:[{l,min,have}], fails:[], missing:[]} or null when the program has no rule for this unit */
+function effCheck(type,tons,fuel,rt){rt=rt||{};const cat=effCat(type,fuel,rt);if(!cat)return null;const n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
+ const out={cat,size:'',req:[],fails:[],missing:[]};const add=(l,keys,min,must=true)=>{let have=null,used=l;for(const k of keys){if(n(rt[k])!=null){have=n(rt[k]);used=k.toUpperCase().replace('THERMAL_EFF','Thermal eff');break}}
+   out.req.push({l,min,have});if(have==null){if(must)out.missing.push(`${l} (needs ${min})`)}else if(have<min)out.fails.push(`${used} ${have} < ${min}`)};
+ const gas=/gas|ng|lp|propane/.test(String(fuel||'').toLowerCase());
+ if(cat==='Furnace'){add('AFUE',['afue','thermal_eff'],81);return out}
+ const T=n(tons);if(T==null){out.missing.push('Tons (needed to pick the size row)');return out}
+ const row=EFF_STD[cat].find(r=>T<r[0]);out.size=cat==='Packaged heat pump'?(T<5.4?'<65k BTU':'65k+ BTU'):(EFF_SIZES[row[0]]||'63+ T');const small=T<5.4;
+ add(small?'SEER2':'IEER',small?['seer2']:['ieer'],row[1]);add(small?'EER2':'EER',small?['eer2','eer']:['eer','eer2'],row[2]);
+ if(row[3]!=null)add(small?'HSPF2':'COP',small?['hspf2']:['cop'],row[3]);
+ if(gas)add('AFUE',['afue','thermal_eff'],81,false);return out}
+function effTableHtml(){const hd=(c3)=>`<tr><th>Tons</th><th>SEER2 / IEER</th><th>EER2 / EER</th>${c3?`<th>${c3}</th>`:''}</tr>`;
+ return Object.entries(EFF_STD).map(([cat,rows])=>`<div style="min-width:230px"><b class="small">${cat}</b><table class="small" style="margin-top:4px">${hd(rows[0][3]!=null?(cat==='Packaged heat pump'?'HSPF2 / COP':'HSPF2 / COP'):'')}${rows.map((r,i)=>`<tr><td>${cat==='Packaged heat pump'?(i?'65k+ BTU':'<65k BTU'):(EFF_SIZES[r[0]]||'63+ T')}</td><td>${r[1]}</td><td>${r[2]}</td>${r[3]!=null?`<td>${r[3]}</td>`:''}</tr>`).join('')}</table></div>`).join('')+`<div class="small" style="align-self:end"><b>Gas units:</b> AFUE 81% minimum</div>`}
+function effBad(e,k){return !!(e&&e.req.some(r=>r.l.toLowerCase()===k&&r.have!=null&&r.have<r.min))}
 const RBRATE=[['seer2','SEER2'],['eer2','EER2'],['ieer','IEER'],['hspf2','HSPF2'],['seer','SEER'],['eer','EER'],['hspf','HSPF'],['cop','COP'],['iplv','IPLV'],['afue','AFUE'],['thermal_eff','Thermal eff %'],['uef','UEF']];
 function rbOptUnits(r){const all=r.allUnits||r.units;const used=u=>(r.options||[]).some(o=>(o.items||[]).some(i=>i.unitId===u.id));return all.some(u=>u.specs&&u.specs.hide===true&&used(u))?all.filter(used):r.units}
 function rbOptCheck(r,o){const req=r.requirements||{};let ok=0,cov=0,docs=0;const rows=rbOptUnits(r).map(u=>{const it=o.items.find(i=>i.unitId===u.id);if(!it||!(it.model||it.make))return{u,it:null};cov++;
-  const rt=it.ratings||{};const fails=RBRATE.filter(([k])=>+req[k]&&+rt[k]&&+rt[k]<+req[k]).map(([k,l])=>`${l} ${rt[k]} < ${req[k]}`);const unknown=RBRATE.filter(([k])=>+req[k]&&!(+rt[k])&&rt[k]!==0).length;
-  const pass=!fails.length&&!unknown;if(pass)ok++;if(it.submittal&&it.ahri)docs++;return{u,it,fails,pass,unknown}});return{rows,ok,cov,docs,hasReq:Object.values(req).some(v=>+v)}}
+  const rt=it.ratings||{};const e=effCheck(u.type,u.tonnage,u.fuel,rt);const fails=e?e.fails:[];const unknown=e?e.missing.length:0;
+  const pass=!fails.length&&!unknown;if(pass)ok++;if(it.submittal&&it.ahri)docs++;return{u,it,e,fails,pass,unknown}});return{rows,ok,cov,docs,hasReq:true}}
 function rbOptions(r){const os=r.options||[];if(!os.length)return `<h3 style="margin-top:18px">Equipment options</h3><p class="mut small">${r.pricingRequested?'Once supplier quotes are in, the equipment options will show here side by side.':'Equipment options appear here after pricing.'}</p>`;
-  const req=r.requirements||{};const reqTxt=RBRATE.filter(([k])=>+req[k]).map(([k,l])=>`${l} ≥ ${req[k]}`).join(' · ');
-  return `<h3 style="margin-top:18px">Equipment options (${os.length})</h3>${reqTxt?`<div class="small mut" style="margin-bottom:8px">Program minimums: <b>${esc(reqTxt)}</b></div>`:''}
+  return `<h3 style="margin-top:18px">Equipment options (${os.length})</h3><details class="small" style="margin-bottom:8px"><summary style="cursor:pointer" class="mut">Program minimum efficiencies — each unit is checked against its type and size</summary><div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;align-items:flex-start">${effTableHtml()}</div></details>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px">${os.map(o=>{const c=rbOptCheck(r,o);const chosen=r.chosenOption===o.id;const n=r.units.length;
    return `<div class="card" style="margin:0;padding:12px;${chosen?'border:2px solid #1f9d55':''}"><div class="row"><b style="font-size:16px">${esc(o.name)}</b><span class="sp"></span>${chosen?'<span class="badge" style="background:#e7f6ee;color:#1f9d55">✓ Chosen</span>':''}</div>
     <div style="font-size:22px;font-weight:800;margin:6px 0">${+o.ourPrice?money(o.ourPrice):'<span class="mut small">Price on proposal</span>'}</div>
@@ -616,7 +642,7 @@ function rbOptions(r){const os=r.options||[];if(!os.length)return `<h3 style="ma
     ${o.notes?`<div class="small mut" style="margin-top:6px">${esc(o.notes)}</div>`:''}
     <div style="margin-top:8px;border-top:1px solid #eef1f6">${c.rows.map(x=>`<div class="small" style="padding:6px 0;border-bottom:1px solid #eef1f6"><b>${esc(x.u.tag||x.u.type||'Unit')}</b>${+x.u.qty>1?' ×'+x.u.qty:''}
       ${x.it?`<div>${esc([x.it.make,x.it.model].filter(Boolean).join(' '))}${x.it.lead?` <span class="mut">· ${esc(x.it.lead)}</span>`:''}</div>
-       <div>${RBRATE.filter(([k])=>x.it.ratings[k]!=null&&x.it.ratings[k]!=='').map(([k,l])=>{const bad=+req[k]&&+x.it.ratings[k]<+req[k];return `<span style="${bad?'color:#c0392b;font-weight:700':''}">${l} ${esc(x.it.ratings[k])}${+req[k]?(bad?' ✗':' ✓'):''}</span>`}).join(' · ')||'<span class="mut">Ratings pending</span>'}</div>
+       ${x.e?`<div class="mut">${esc(x.e.cat)}${x.e.size?' · '+esc(x.e.size):''}</div>`:''}<div>${x.e?x.e.req.map(q=>{const bad=q.have!=null&&q.have<q.min;return `<span style="${bad?'color:#c0392b;font-weight:700':''}">${q.l} ${q.have==null?'<span class=mut>pending</span>':esc(q.have)} (min ${q.min})${q.have==null?'':bad?' ✗':' ✓'}</span>`}).join(' · '):(RBRATE.filter(([k])=>x.it.ratings[k]!=null&&x.it.ratings[k]!=='').map(([k,l])=>`${l} ${esc(x.it.ratings[k])}`).join(' · ')||'<span class="mut">Ratings pending</span>')}</div>
        <div>${x.it.submittal?`<a href="#" onclick="rbOpenFile('${esc(x.it.submittal)}');return false">📐 Submittal</a>`:'<span class="mut">📐 pending</span>'} &nbsp; ${x.it.ahri?`<a href="#" onclick="rbOpenFile('${esc(x.it.ahri)}');return false">🏷 AHRI${x.it.ahriNo?' '+esc(x.it.ahriNo):''}</a>`:`<span class="mut">🏷 ${x.it.ahriNo?'AHRI '+esc(x.it.ahriNo):'pending'}</span>`}</div>`
       :'<div style="color:#c0392b">Not included in this option</div>'}</div>`).join('')}</div>
     ${chosen?`<p class="small" style="color:#1f9d55;margin-top:8px">You chose this option on ${fdate(r.chosenAt)}.</p>`:`<button class="${r.chosenOption?'':'pri'}" style="width:100%;margin-top:10px" onclick="rbChoose('${r.id}','${o.id}','${esc(o.name).replace(/'/g,'')}')">Choose ${esc(o.name)}</button>`}</div>`}).join('')}</div>`}
