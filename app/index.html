@@ -1985,7 +1985,7 @@ async function mcPdf(){mcSync();const a=mcFinish(edit.obj);toast('Preparing PDF�
 async function mcPreview(){mcSync();const a=mcFinish(edit.obj),m=$('#modal2');m.style.maxWidth='1000px';
   m.innerHTML=`<h2>Preview — Maintenance Contract ${esc(a.number)}<span><button class="sm" onclick="mcPdf()">📄 Download PDF</button> <button class="sm" onclick="closeM2()">✕</button></span></h2><div id="pv_box" style="height:78vh;background:#525659;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff">Building preview…</div>`;
   $('#ov2').classList.add('show');
-  try{const{w}=await mcPdfDoc(a);const blob=await w.outputPdf('blob');if(PREV_URL)URL.revokeObjectURL(PREV_URL);PREV_URL=URL.createObjectURL(blob);const b=el('pv_box');if(b)b.innerHTML=`<iframe src="${PREV_URL}#view=FitH" style="width:100%;height:100%;border:0;border-radius:8px;background:#fff"></iframe>`}
+  try{const{w}=await mcPdfDoc(a);const blob=await w.outputPdf('blob');const b=el('pv_box');if(b)await showPdf(blob,b)}
   catch(err){const b=el('pv_box');if(b){b.style.cssText='height:78vh;overflow:auto;background:#525659;border-radius:8px;padding:20px';b.innerHTML=`<style>${PRO_CSS}${MC_CSS}</style><div style="background:#fff;max-width:816px;margin:0 auto;padding:48px 52px">${mcDoc(a)}</div>`}}}
 async function mcEmail(){if(deny('send_estimates'))return;mcSync();const a=mcFinish(edit.obj),c=byId('customers',a.customerId)||{},co=company();
   const to=(a.emailTo||'').trim()||c.email||c.billEmail;if(!to){toast('Add an email in “Email to”');return}
@@ -2292,11 +2292,16 @@ async function proPdfDoc(e){const f=proFooter(company());
 async function proPdf(){proSync();syncEst();proFinish(edit.obj);toast('Preparing PDF…');
   try{const{w}=await proPdfDoc(edit.obj);await w.save();toast('PDF downloaded')}catch(err){toast('PDF failed — use Print → Save as PDF')}}
 let PREV_URL=null;
+const IS_MOB=()=>/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+async function pdfPages(blob,b){if(!window.pdfjsLib){await loadJs('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js'}
+  const pdf=await pdfjsLib.getDocument({data:await blob.arrayBuffer()}).promise;b.style.cssText='height:78vh;overflow:auto;-webkit-overflow-scrolling:touch;background:#525659;border-radius:8px;padding:8px';b.innerHTML='';const W=Math.max(300,b.clientWidth-16);
+  for(let i=1;i<=pdf.numPages;i++){const pg=await pdf.getPage(i),v1=pg.getViewport({scale:1}),vp=pg.getViewport({scale:Math.min(3,W/v1.width*(window.devicePixelRatio||2))}),c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;c.style.cssText='width:100%;height:auto;display:block;margin:0 auto 8px;background:#fff';await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;b.appendChild(c)}}
+function showPdf(blob,b){if(IS_MOB())return pdfPages(blob,b);if(PREV_URL)URL.revokeObjectURL(PREV_URL);PREV_URL=URL.createObjectURL(blob);b.innerHTML=`<iframe src="${PREV_URL}#view=FitH" style="width:100%;height:100%;border:0;border-radius:8px;background:#fff"></iframe>`}
 async function proPreview(){proSync();syncEst();proFinish(edit.obj);const e=edit.obj,m=$('#modal2');m.style.maxWidth='1000px';
   m.innerHTML=`<h2>Preview — Proposal ${esc(e.number)}<span><button class="sm" onclick="proPdf()">📄 Download PDF</button> <button class="sm" onclick="proPrint()">🖨 Print</button> <button class="sm" onclick="closeM2()">✕</button></span></h2><div id="pv_box" style="height:78vh;background:#525659;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff">Building preview…</div><div class="small mut" style="margin-top:6px">This is exactly what the customer gets. Close to keep editing.</div>`;
   $('#ov2').classList.add('show');
-  try{const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');if(PREV_URL)URL.revokeObjectURL(PREV_URL);PREV_URL=URL.createObjectURL(blob);
-    const b=el('pv_box');if(b)b.innerHTML=`<iframe src="${PREV_URL}#view=FitH" style="width:100%;height:100%;border:0;border-radius:8px;background:#fff"></iframe>`}
+  try{const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');
+    const b=el('pv_box');if(b)await showPdf(blob,b)}
   catch(err){const b=el('pv_box');if(b){b.style.cssText='height:78vh;overflow:auto;background:#525659;border-radius:8px;padding:20px';b.innerHTML=`<style>${PRO_CSS}</style><div style="background:#fff;max-width:816px;margin:0 auto;padding:48px 52px;box-shadow:0 2px 10px rgba(0,0,0,.4)">${proDoc(e)}</div>`}}}
 
 function vEst(){const t=today();
