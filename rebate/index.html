@@ -442,12 +442,12 @@ async function buildProposal({opt,labor,mk,tax,dep}){const{p}=P;const units=(P.a
   scope.push('Perform system Start-Up.','Provide a Tutorial to the End User on system operations.','Perform Rigging and Lifting.','1 Year Warranty.');
   const EXCL=['Plumbing, Seismic isolation, Burglar Bars, Cutting, Chopping, painting, Patching, Core Drilling, Concrete Wall Openings','Fire stopping by others.','Roofing by others.','Access Panels for walls or ceilings by others.','Duct Cleaning in or out.','Duct Smoke Detectors','BMS (Building Management System) of any kind.','Controlled inspection, and equipment use permits.','Electric wiring of any kind','Duct Leakage Testing','3rd Party Testing.','Shop Drawings'];
   // our numbering: yy-NNN-01, next after every proposal / agreement number this year
-  const yy=String(new Date().getFullYear()).slice(2),re=new RegExp('^'+yy+'-(\\d{3})-\\d+$');let m=0;
+  const yy=String(new Date().getFullYear()).slice(2),re=new RegExp('^(?:[A-Z]-)?'+yy+'-(\\d{3})-\\d+$');let m=0;
   const nums=[...(await q(sb.from('estimates').select('number'))),...(await q(sb.from('agreements').select('number')).catch(()=>[]))];nums.forEach(x=>{const r=re.exec(x.number||'');if(r)m=Math.max(m,+r[1])});
-  const number=`${yy}-${String(m+1).padStart(3,'0')}-01`,today=new Date().toISOString().slice(0,10);
+  const number=`B-${yy}-${String(m+1).padStart(3,'0')}-01`,today=new Date().toISOString().slice(0,10);
   const row={number,customer_id:p.customer_id,title:p.title||'Equipment replacement',date:today,valid_days:30,status:'Draft',selected:null,
     options:[{name:'Option 1',desc:'',items:[],lines}],
-    extra:{rebate:'Yes',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:`Rebate project ${p.number||''}. Built from the survey${opt?' and option “'+((P.opts.find(o=>o.id===opt)||{}).name||'')+'”':''}.`,scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
+    extra:{rebate:'Yes',jobType:'B',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:`Rebate project ${p.number||''}. Built from the survey${opt?' and option “'+((P.opts.find(o=>o.id===opt)||{}).name||'')+'”':''}.`,scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
   const ins=(await q(sb.from('estimates').insert(row).select('id')))[0];
   await q(sb.from('rebates').update({estimate_id:ins.id}).eq('id',p.id));p.estimate_id=ins.id;
   await event(p.id,`Proposal ${number} created${opt?' from '+((P.opts.find(o=>o.id===opt)||{}).name||'option'):''}`);return ins.id}
