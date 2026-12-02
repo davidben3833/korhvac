@@ -613,12 +613,17 @@ function effCat(type,fuel,rt){const t=String(type||'').toLowerCase(),f=String(fu
  if(/condens|split|air handler/.test(t))return hp?'Split heat pump':'Split w/ electric resistance';
  return null}
 /* returns {cat, size, req:[{l,min,have}], fails:[], missing:[]} or null when the program has no rule for this unit */
-function effCheck(type,tons,fuel,rt){rt=rt||{};const cat=effCat(type,fuel,rt);if(!cat)return null;const n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
+/* tons from a model number when the unit has none: LGT092→7.5, KJ120→10, PG5E24→2, LCT036→3 */
+function effTons(model){const m=String(model||'').toUpperCase();const sz={18:1.5,24:2,30:2.5,36:3,37:3,42:3.5,48:4,60:5,72:6,74:6,78:6.5,90:7.5,92:7.5,102:8.5,120:10,150:12.5,151:12.5,156:13,180:15,210:17.5,240:20,300:25};
+ let x=m.match(/^[A-Z]{2,4}\d?[A-Z]?(\d{3})/)||m.match(/[A-Z](\d{3})[A-Z]/);if(x&&sz[+x[1]])return sz[+x[1]];x=m.match(/[A-Z]{2,}\d[A-Z](\d{2})[A-Z]/);if(x&&sz[+x[1]])return sz[+x[1]];
+ x=m.match(/(\d+(?:\.\d)?)\s*T(?:ON)?\b/);return x?+x[1]:null}
+function effCheck(type,tons,fuel,rt,model){rt=rt||{};const cat=effCat(type,fuel,rt);if(!cat)return null;const n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
  const out={cat,size:'',req:[],fails:[],missing:[]};const add=(l,keys,min,must=true)=>{let have=null,used=l;for(const k of keys){if(n(rt[k])!=null){have=n(rt[k]);used=k.toUpperCase().replace('THERMAL_EFF','Thermal eff');break}}
    out.req.push({l,min,have});if(have==null){if(must)out.missing.push(`${l} (needs ${min})`)}else if(have<min)out.fails.push(`${used} ${have} < ${min}`)};
  const gas=/gas|ng|lp|propane/.test(String(fuel||'').toLowerCase());
  if(cat==='Furnace'){add('AFUE',['afue','thermal_eff'],81);return out}
- const T=n(tons);if(T==null){out.missing.push('Tons (needed to pick the size row)');return out}
+ let T=n(tons);if(T==null)T=effTons(model);
+ if(T==null){if(n(rt.seer2)!=null||n(rt.eer2)!=null)T=3;else if(n(rt.ieer)!=null)T=7.5;else{out.missing.push('Tons');return out}out.guess=true}
  const row=EFF_STD[cat].find(r=>T<r[0]);out.size=cat==='Packaged heat pump'?(T<5.4?'<65k BTU':'65k+ BTU'):(EFF_SIZES[row[0]]||'63+ T');const small=T<5.4;
  add(small?'SEER2':'IEER',small?['seer2']:['ieer'],row[1]);add(small?'EER2':'EER',small?['eer2','eer']:['eer','eer2'],row[2]);
  if(row[3]!=null)add(small?'HSPF2':'COP',small?['hspf2']:['cop'],row[3]);
@@ -628,8 +633,8 @@ function effTableHtml(){const hd=(c3)=>`<tr><th>Tons</th><th>SEER2 / IEER</th><t
 function effBad(e,k){return !!(e&&e.req.some(r=>r.l.toLowerCase()===k&&r.have!=null&&r.have<r.min))}
 const RBRATE=[['seer2','SEER2'],['eer2','EER2'],['ieer','IEER'],['hspf2','HSPF2'],['seer','SEER'],['eer','EER'],['hspf','HSPF'],['cop','COP'],['iplv','IPLV'],['afue','AFUE'],['thermal_eff','Thermal eff %'],['uef','UEF']];
 function rbOptUnits(r){const all=r.allUnits||r.units;const used=u=>(r.options||[]).some(o=>(o.items||[]).some(i=>i.unitId===u.id));return all.some(u=>u.specs&&u.specs.hide===true&&used(u))?all.filter(used):r.units}
-function rbOptCheck(r,o){const req=r.requirements||{};let ok=0,cov=0,docs=0;const rows=rbOptUnits(r).map(u=>{const it=o.items.find(i=>i.unitId===u.id);if(!it||!(it.model||it.make))return{u,it:null};cov++;
-  const rt=it.ratings||{};const e=effCheck(u.type,u.tonnage,u.fuel,rt);const fails=e?e.fails:[];const unknown=e?e.missing.length:0;
+function rbOptCheck(r,o){const req=r.requirements||{};let ok=0,cov=0,docs=0;const rows=rbOptUnits(r).map(u=>{const it=o.items.find(i=>i.unitId===u.id);if(it&&it.qty!=null&&it.qty!==''&&+it.qty===0)return{u,it,skip:true,fails:[],pass:true};if(!it||!(it.model||it.make))return{u,it:null};cov++;
+  const rt=it.ratings||{};const e=effCheck(u.type,it.tons??effTons(it.model)??u.tonnage,u.fuel,rt,it.model);const fails=e?e.fails:[];const unknown=e?e.missing.length:0;
   const pass=!fails.length&&!unknown;if(pass)ok++;if(it.submittal&&it.ahri)docs++;return{u,it,e,fails,pass,unknown}});return{rows,ok,cov,docs,hasReq:true}}
 function rbOptions(r){const os=r.options||[];if(!os.length)return `<h3 style="margin-top:18px">Equipment options</h3><p class="mut small">${r.pricingRequested?'Once supplier quotes are in, the equipment options will show here side by side.':'Equipment options appear here after pricing.'}</p>`;
   return `<h3 style="margin-top:18px">Equipment options (${os.length})</h3><details class="small" style="margin-bottom:8px"><summary style="cursor:pointer" class="mut">Program minimum efficiencies — each unit is checked against its type and size</summary><div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:6px;align-items:flex-start">${effTableHtml()}</div></details>

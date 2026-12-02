@@ -223,7 +223,7 @@ async function projectView(){
     q(sb.from('rebate_events').select('*').eq('rebate_id',p.id).order('at',{ascending:false}).limit(200))]);
   const opts=await q(sb.from('rebate_options').select('*').eq('rebate_id',p.id).order('sort')).catch(()=>[]);
   const items=opts.length?await q(sb.from('rebate_option_items').select('*').in('option_id',opts.map(o=>o.id))).catch(()=>[]):[];
-  P={p,all:units,units:units.filter(isVis),reqs,files,events,opts,items};
+  P={p,all:units,units:units.filter(isVis),reqs,files:files.filter(f=>!(f.source==='library'&&f.hidden)),events,opts,items};
   if(chan)sb.removeChannel(chan);
   chan=sb.channel('rb-'+p.id).on('postgres_changes',{event:'*',schema:'public',table:'supplier_requests',filter:'rebate_id=eq.'+p.id},()=>refresh())
     .on('postgres_changes',{event:'*',schema:'public',table:'rebate_files',filter:'rebate_id=eq.'+p.id},()=>refresh()).subscribe();
@@ -310,6 +310,7 @@ function tableTab(){const{units}=P;
   $('#csv').onclick=()=>{const all=[];[...HEADC,...Object.values(GCOLS).flat(),...GDEF,...TAILC].forEach(c=>{if(!all.some(x=>x[0]===c[0]))all.push(c)});const rows=[all.map(c=>c[1]),...P.units.map(u=>all.map(c=>uval(u,c)))];const csv=rows.map(r=>r.map(x=>`"${String(x).replace(/"/g,'""')}"`).join(',')).join('\n');
     const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`${P.p.number||'units'} unit table.csv`;a.click()}}
 
+const fdt=d=>{try{return new Date(d).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}catch(e){return ''}};
 /* ===== NJ program minimum efficiencies — by unit type and size (David's table) ===== */
 const EFF_STD={
  'Split heat pump':[[5.4,15,10.5,7.8],[11.25,14.6,11.3,3.5],[20,14,10.9,3.36],[1e9,12.3,9.3,3.2]],
@@ -324,12 +325,17 @@ function effCat(type,fuel,rt){const t=String(type||'').toLowerCase(),f=String(fu
  if(/condens|split|air handler/.test(t))return hp?'Split heat pump':'Split w/ electric resistance';
  return null}
 /* returns {cat, size, req:[{l,min,have}], fails:[], missing:[]} or null when the program has no rule for this unit */
-function effCheck(type,tons,fuel,rt){rt=rt||{};const cat=effCat(type,fuel,rt);if(!cat)return null;const n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
+/* tons from a model number when the unit has none: LGT092→7.5, KJ120→10, PG5E24→2, LCT036→3 */
+function effTons(model){const m=String(model||'').toUpperCase();const sz={18:1.5,24:2,30:2.5,36:3,37:3,42:3.5,48:4,60:5,72:6,74:6,78:6.5,90:7.5,92:7.5,102:8.5,120:10,150:12.5,151:12.5,156:13,180:15,210:17.5,240:20,300:25};
+ let x=m.match(/^[A-Z]{2,4}\d?[A-Z]?(\d{3})/)||m.match(/[A-Z](\d{3})[A-Z]/);if(x&&sz[+x[1]])return sz[+x[1]];x=m.match(/[A-Z]{2,}\d[A-Z](\d{2})[A-Z]/);if(x&&sz[+x[1]])return sz[+x[1]];
+ x=m.match(/(\d+(?:\.\d)?)\s*T(?:ON)?\b/);return x?+x[1]:null}
+function effCheck(type,tons,fuel,rt,model){rt=rt||{};const cat=effCat(type,fuel,rt);if(!cat)return null;const n=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
  const out={cat,size:'',req:[],fails:[],missing:[]};const add=(l,keys,min,must=true)=>{let have=null,used=l;for(const k of keys){if(n(rt[k])!=null){have=n(rt[k]);used=k.toUpperCase().replace('THERMAL_EFF','Thermal eff');break}}
    out.req.push({l,min,have});if(have==null){if(must)out.missing.push(`${l} (needs ${min})`)}else if(have<min)out.fails.push(`${used} ${have} < ${min}`)};
  const gas=/gas|ng|lp|propane/.test(String(fuel||'').toLowerCase());
  if(cat==='Furnace'){add('AFUE',['afue','thermal_eff'],81);return out}
- const T=n(tons);if(T==null){out.missing.push('Tons (needed to pick the size row)');return out}
+ let T=n(tons);if(T==null)T=effTons(model);
+ if(T==null){if(n(rt.seer2)!=null||n(rt.eer2)!=null)T=3;else if(n(rt.ieer)!=null)T=7.5;else{out.missing.push('Tons');return out}out.guess=true}
  const row=EFF_STD[cat].find(r=>T<r[0]);out.size=cat==='Packaged heat pump'?(T<5.4?'<65k BTU':'65k+ BTU'):(EFF_SIZES[row[0]]||'63+ T');const small=T<5.4;
  add(small?'SEER2':'IEER',small?['seer2']:['ieer'],row[1]);add(small?'EER2':'EER',small?['eer2','eer']:['eer','eer2'],row[2]);
  if(row[3]!=null)add(small?'HSPF2':'COP',small?['hspf2']:['cop'],row[3]);
@@ -343,15 +349,16 @@ function itemOf(oid,uid){return (P.items||[]).find(i=>i.option_id===oid&&i.unit_
 const itQty=(it,u)=>it&&it.qty!=null&&it.qty!==''?+it.qty:(+u.qty||1);
 function optCheck(o){const req=P.p.requirements||{},out={missing:[],low:[],nodocs:[],total:0,covered:0};
   optUnits().forEach(u=>{const it=itemOf(o.id,u.id);const name=u.tag||u.equipment_type||'Unit';
+    if(it&&itQty(it,u)===0){out.skipped=(out.skipped||0)+1;return}
     if(!it||!(it.model||'').trim()){out.missing.push(name);return}out.covered++;out.total+=(+it.price||0)*itQty(it,u);
-    const e=effCheck(it.unit_type||u.equipment_type,it.tons??u.tonnage,u.fuel,it.ratings);if(e){e.fails.forEach(f=>out.low.push(`${name}: ${f}`));e.missing.forEach(f=>out.low.push(`${name}: ${f} not entered`))}
-    const miss=[!it.submittal&&'submittal',!it.ahri&&'AHRI',!it.quote&&'quote'].filter(Boolean);if(miss.length)out.nodocs.push(`${name}: ${miss.join(', ')}`)});return out}
+    const e=effCheck(it.unit_type||u.equipment_type,it.tons??effTons(it.model)??u.tonnage,u.fuel,it.ratings,it.model);if(e){e.fails.forEach(f=>out.low.push(`${name}: ${f}`));e.missing.forEach(f=>out.low.push(`${name}: ${f} not entered`))}
+    const miss=[!it.submittal&&'submittal',!it.ahri&&'AHRI'].filter(Boolean);if(miss.length)out.nodocs.push(`${name}: ${miss.join(', ')}`)});return out}
 function optIssues(){return (P.opts||[]).reduce((n,o)=>{const c=optCheck(o);return n+c.missing.length+c.low.length},0)}
 function optionsTab(){const units=optUnits(),{opts}=P;const req=P.p.requirements||{};
   $('#tb').innerHTML=`<details class="card" style="padding:12px"><summary style="cursor:pointer"><b>Program minimum efficiencies</b> <span class="mut small">— every unit is checked against its own type and size. Tap to see the table.</span></summary><div class="row" style="gap:16px;margin-top:8px;flex-wrap:wrap;align-items:flex-start">${effTableHtml()}</div></details>
-  <div class="row" style="margin:12px 0"><button class="pri" id="nopt">+ New option</button>${opts.length?`<button class="sm" id="copt">⧉ Copy option ${opts.length}</button>`:''}<span class="sp"></span><span class="mut small">${units.length} units in the survey</span></div>
+  <div class="row" style="margin:12px 0"><button class="pri" id="nopt">+ New option</button>${opts.length?`<button class="sm" id="copt">⧉ Copy option ${opts.length}</button>`:''}<button class="sm" id="docscan" title="Agent reads this job's submittals and AHRI certificates and links them to each unit">🔍 Check paperwork</button><span class="sp"></span><span class="mut small">${units.length} units in the survey</span></div>
   ${opts.map((o,oi)=>{const c=optCheck(o);return `<div class="card" style="padding:12px;margin-bottom:12px"><div class="row"><input data-oname="${o.id}" value="${esc(o.name)}" style="font-weight:700;max-width:260px"><span class="sp"></span>
-    <span class="small"><b>${c.covered}/${units.length}</b> units · supplier cost <b>${(c.total||0).toLocaleString('en-US',{style:'currency',currency:'USD'})}</b></span> <button class="sm pri" data-omatch="${o.id}" title="AI picks a replacement for every unit without a model, from the submittal library">🤖 Match from library</button> <button class="sm" data-oeff="${o.id}" title="Fill SEER2/EER2/HSPF2… for every line that has a model">⚡ Fill efficiencies</button> <button class="sm red" data-odel="${o.id}">Delete</button></div>
+    <span class="small"><b>${c.covered}/${units.length-(c.skipped||0)}</b> units${c.skipped?` <span class="mut">(${c.skipped} at qty 0, not counted)</span>`:''} · supplier cost <b>${(c.total||0).toLocaleString('en-US',{style:'currency',currency:'USD'})}</b></span> <button class="sm pri" data-omatch="${o.id}" title="AI picks a replacement for every unit without a model, from the submittal library">🤖 Match from library</button> <button class="sm" data-oeff="${o.id}" title="Fill SEER2/EER2/HSPF2… for every line that has a model">⚡ Fill efficiencies</button> <button class="sm red" data-odel="${o.id}">Delete</button></div>
     <div class="row" style="gap:10px;margin-top:8px;flex-wrap:wrap;background:#f6f8fb;border-radius:8px;padding:8px">
      <label class="small" style="display:flex;gap:6px;align-items:center;font-weight:700;text-transform:none;letter-spacing:0;margin:0;color:inherit"><input type="checkbox" style="width:auto" data-oshare="${o.id}" ${o.shared?'checked':''}> Show to partner</label>
      <label class="small" style="display:flex;gap:4px;align-items:center;text-transform:none;letter-spacing:0;margin:0;color:inherit">Our price $<input data-oprice="${o.id}" value="${esc(o.our_price??'')}" style="width:110px" placeholder="sell price"></label>
@@ -360,12 +367,13 @@ function optionsTab(){const units=optUnits(),{opts}=P;const req=P.p.requirements
     <div class="small mut" style="margin-top:4px">Partner sees: your price, makes/models, ratings vs program, submittals & AHRIs. Never supplier names, supplier prices or quotes.</div>
     ${(()=>{const by={};let tot=0;units.forEach(u=>{const it=itemOf(o.id,u.id)||{};const q=itQty(it,u);if(!q)return;const t=(it.unit_type||u.equipment_type||'Unit')+((it.tons??u.tonnage)?' '+(+(it.tons??u.tonnage))+'T':'');by[t]=(by[t]||0)+q;tot+=q});
       return `<div class="small" style="margin-top:8px;background:#eef4ff;border-radius:8px;padding:6px 8px"><b>Unit count: ${tot}</b> — ${Object.entries(by).sort((a,b)=>a[0].localeCompare(b[0])).map(([t,n])=>`${esc(t)} <b>×${n}</b>`).join(' · ')}</div>`})()}
-    ${c.missing.length?`<div class="small" style="color:var(--bad);margin-top:6px">❌ Missing ${c.missing.length} unit${c.missing.length>1?'s':''}: ${c.missing.map(esc).join(', ')}</div>`:`<div class="small" style="color:var(--ok);margin-top:6px">✓ All ${units.length} units covered</div>`}
+    ${c.missing.length?`<div class="small" style="color:var(--bad);margin-top:6px">❌ Missing ${c.missing.length} unit${c.missing.length>1?'s':''}: ${c.missing.map(esc).join(', ')}</div>`:`<div class="small" style="color:var(--ok);margin-top:6px">✓ All ${units.length-(c.skipped||0)} units covered</div>`}
     ${c.low.length?`<div class="small" style="color:var(--bad)">⚠️ Doesn't meet the program: ${c.low.map(esc).join(' · ')}</div>`:''}
-    ${c.nodocs.length?`<div class="small" style="color:var(--warn)">📄 Missing paperwork: ${c.nodocs.map(esc).join(' · ')}</div>`:''}
+    ${(()=>{const dc=(P.p.extra||{}).docCheck;if(!dc)return `<div class="small mut">📄 Paperwork not checked yet — the agent is reading this job's submittals and AHRIs…</div>`;return c.nodocs.length?`<div class="small" style="color:var(--warn)">📄 Checked ${fdt(dc.at)} — still missing: ${c.nodocs.map(esc).join(' · ')}</div>`:`<div class="small" style="color:var(--ok)">📄 Paperwork checked ${fdt(dc.at)} — every unit has its submittal and AHRI</div>`})()}
     <div style="overflow-x:auto;margin-top:8px"><table class="small" style="min-width:1900px"><tr><th>Unit</th><th>Type</th><th>Tons</th><th>Qty</th><th>Supplier</th><th>Make</th><th>Model</th><th>AHRI #</th>${RATE.map(r=>`<th>${r[1]}</th>`).join('')}<th>Price ea.</th><th>Total</th><th>Lead</th><th>Docs</th></tr>
-    ${units.map(u=>{const it=itemOf(o.id,u.id)||{};const rt=it.ratings||{};const ef=effCheck(it.unit_type||u.equipment_type,it.tons??u.tonnage,u.fuel,rt);const bad=k=>effBad(ef,k);
-      return `<tr><td><input data-oi="${o.id}|${u.id}" data-f="unit_label" value="${esc(it.unit_label||u.tag||'')}" placeholder="${esc(u.tag||'Unit')}" style="width:110px;font-weight:700"><div class="mut" title="Surveyed unit">${esc([u.tag,u.equipment_type,u.tonnage&&u.tonnage+'T',u.make].filter(Boolean).join(' · '))}</div>${ef?`<div class="mut" style="color:${ef.fails.length?'var(--bad)':ef.missing.length?'var(--warn)':'var(--ok)'}" title="Program rule used">${esc(ef.cat)}${ef.size?' · '+esc(ef.size):''} ${ef.fails.length?'✗':ef.missing.length?'?':'✓'}</div>`:''}</td>
+    ${units.map(u=>{const it=itemOf(o.id,u.id)||{};const rt=it.ratings||{};const ef=itQty(it,u)===0?null:effCheck(it.unit_type||u.equipment_type,it.tons??effTons(it.model)??u.tonnage,u.fuel,rt,it.model);const bad=k=>effBad(ef,k);
+      return `<tr><td><input data-oi="${o.id}|${u.id}" data-f="unit_label" value="${esc(it.unit_label||u.tag||'')}" placeholder="${esc(u.tag||'Unit')}" style="width:110px;font-weight:700"><div class="mut" title="Surveyed unit">${esc([u.tag,u.equipment_type,u.tonnage&&u.tonnage+'T',u.make].filter(Boolean).join(' · '))}</div>${ef?`<div class="mut" style="color:${ef.fails.length?'var(--bad)':ef.missing.length?'var(--warn)':'var(--ok)'}" title="Program rule used">${esc(ef.cat)}${ef.size?' · '+esc(ef.size):''} ${ef.fails.length?'✗':ef.missing.length?'?':'✓'}</div>`:''}${(()=>{const alts=(P.opts||[]).filter(x=>x.id!==o.id).map(x=>({x,a:itemOf(x.id,u.id)})).filter(z=>z.a&&(z.a.model||'').trim()&&itQty(z.a,u)!==0);if(!alts.length)return '';
+        return `<select data-swap="${o.id}|${u.id}" style="margin-top:3px;font-size:11px;max-width:200px" title="Use this unit from another vendor's quote"><option value="">↔ Use from another quote…</option>${alts.map(z=>{const e2=effCheck(z.a.unit_type||u.equipment_type,z.a.tons??effTons(z.a.model)??u.tonnage,u.fuel,z.a.ratings,z.a.model);const ok=e2?(e2.fails.length?' ✗':e2.missing.length?' ?':' ✓'):'';return `<option value="${z.a.id}">${esc(z.x.name)}: ${esc([z.a.make,z.a.model].filter(Boolean).join(' '))}${z.a.price!=null?' · $'+(+z.a.price).toLocaleString():''}${ok}</option>`}).join('')}</select>`})()}</td>
       <td><select data-oi="${o.id}|${u.id}" data-f="unit_type" style="min-width:120px">${[...new Set([it.unit_type||u.equipment_type||'',...UTYPES])].map(t=>`<option ${t===(it.unit_type||u.equipment_type||'')?'selected':''}>${esc(t)}</option>`).join('')}</select></td>
       <td><input data-oi="${o.id}|${u.id}" data-f="tons" value="${esc(it.tons??u.tonnage??'')}" style="width:50px"></td>
       <td><input data-oi="${o.id}|${u.id}" data-f="qty" value="${esc(itQty(it,u))}" style="width:46px"></td>
@@ -404,6 +412,17 @@ function optionsTab(){const units=optUnits(),{opts}=P;const req=P.p.requirements
       else{const f=e.dataset.f;await save(oid,uid,{[f]:(f==='price'||f==='qty'||f==='tons')?(v===''?null:+v.replace(/[^\d.]/g,'')):(v||null)});if(f==='supplier_id'){const sp=D.suppliers.find(x=>x.id===v);const it=itemOf(oid,uid);if(sp&&!it.make&&(sp.brands||[]).length===1){await save(oid,uid,{make:sp.brands[0]})}}
         if((f==='model'||f==='ahri_no')&&v&&noRt(itemOf(oid,uid)))await effFill(oid,uid)}
       optionsTab()}catch(err){toast(err.message)}});
+  const docScan=async(quiet)=>{const b=$('#docscan');if(window._docBusy)return;window._docBusy=1;if(b){b.disabled=true;b.textContent='🔍 Reading documents…'}
+    try{let r;for(let i=0;i<20;i++){r=await fn('rebate-library',{action:'docscan',rebate_id:P.p.id});if(r.done)break;if(b)b.textContent=`🔍 Reading documents… ${r.left} left`}
+      const p=(await q(sb.from('rebates').select('extra').eq('id',P.p.id)))[0];if(p)P.p.extra=p.extra;P.items=await q(sb.from('rebate_option_items').select('*').in('option_id',P.opts.map(o=>o.id)));
+      if(!quiet)toast(r&&r.done?(r.linked?`Linked ${r.linked} document(s)`:'Checked')+(r.missing.length?` — ${r.missing.length} line(s) still missing paperwork`:' — all paperwork found'):'Still reading — try again in a minute')}
+    catch(err){if(!quiet)toast(err.message)}finally{window._docBusy=0;if($('#tb'))optionsTab()}};
+  $('#docscan').onclick=()=>docScan(false);
+  {const dc=(P.p.extra||{}).docCheck;const newest=(P.files||[]).filter(f=>/Submittal|AHRI/.test(f.kind||'')&&f.source!=='library').reduce((m,f)=>f.created_at>m?f.created_at:m,'');
+   if(opts.length&&(!dc||(newest&&newest>dc.at))&&!window._docAuto?.[P.p.id]){(window._docAuto=window._docAuto||{})[P.p.id]=1;docScan(true)}}
+  document.querySelectorAll('[data-swap]').forEach(e=>e.onchange=async()=>{if(!e.value)return;const[oid,uid]=e.dataset.swap.split('|');const a=(P.items||[]).find(i=>i.id===e.value);if(!a)return;
+    try{const pick=['supplier_id','make','model','ahri_no','ratings','price','lead','submittal','ahri','quote','tons','unit_type'];const patch={};pick.forEach(k=>patch[k]=a[k]??null);patch.notes='Swapped in from '+((P.opts.find(x=>x.id===a.option_id)||{}).name||'another quote');
+      await save(oid,uid,patch);await event(P.p.id,`${(P.opts.find(x=>x.id===oid)||{}).name}: ${(P.all.find(x=>x.id===uid)||{}).tag||'unit'} → ${a.make||''} ${a.model||''}`);toast('Swapped');optionsTab()}catch(err){toast(err.message)}});
   document.querySelectorAll('[data-up]').forEach(e=>e.onchange=async()=>{const[oid,uid,d]=e.dataset.up.split('|');const f=e.files[0];if(!f)return;
     try{const up=await upload(P.p.id,f,`options/${oid}`);await save(oid,uid,{[d]:{path:up.path,name:f.name}});await q(sb.from('rebate_files').insert({rebate_id:P.p.id,name:f.name,path:up.path,mime:up.mime,size:up.size,kind:d==='quote'?'Quote':d==='submittal'?'Submittal':'AHRI'}));toast('Uploaded');if(d!=='quote'&&noRt(itemOf(oid,uid)||{}))await effFill(oid,uid);optionsTab()}catch(err){toast(err.message)}});
   document.querySelectorAll('[data-lib]').forEach(a=>a.onclick=ev=>{ev.preventDefault();const[oid,uid]=a.dataset.lib.split('|');const u=P.all.find(x=>x.id===uid);
