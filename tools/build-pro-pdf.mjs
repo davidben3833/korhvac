@@ -15,8 +15,8 @@ for (const n of ast.body) {
 const miss = want.filter((w) => !out[w]); if (miss.length) { console.error('Missing in app/index.html:', miss); process.exit(1); }
 const cfg = (html.match(/window\.KOR_CONFIG=(\{.*?\});/) || [])[1] || '{}';
 const page = `<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Proposal</title>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&display=swap" rel="stylesheet">
-<style>html,body{margin:0;background:#525659;font-family:-apple-system,Arial,sans-serif}#st{color:#fff;text-align:center;padding:60px 20px;font-size:16px}#pages{padding:8px}#pages canvas{display:block;width:100%;max-width:850px;height:auto;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}</style></head>
+<style>${[[400,"normal"],[400,"italic"],[700,"normal"],[700,"italic"]].map(([w,s])=>`@font-face{font-family:Carlito;font-weight:${w};font-style:${s};src:url(fonts/carlito-latin-${w}-${s}.woff2) format("woff2")}`).join("")}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}html,body{margin:0;background:#525659;font-family:-apple-system,Arial,sans-serif}#st{color:#fff;text-align:center;padding:60px 20px;font-size:16px}#pages{padding:8px}#pages canvas{display:block;width:100%;max-width:850px;height:auto;margin:0 auto 10px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}</style></head>
 <body><div id="st">Building proposal…</div><div id="pages"></div>
 <script src="html2pdf.bundle.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
@@ -36,7 +36,7 @@ const st=t=>{document.getElementById('st').textContent=t};
   S.customers=[Object.assign({},cr.extra||{},{id:cr.id,name:cr.name,company:cr.company,ctype:cr.ctype,phone:cr.phone,email:cr.email,billEmail:cr.bill_email,address:cr.address,notes:cr.notes})];
   S.settings=[{...off,id:'company',name:sr.company_name||off.name,phone:sr.company_phone||off.phone}];
   me=d.me||null;
-  try{await document.fonts.ready}catch(_){}
+  try{await Promise.all(['400 12px Carlito','700 12px Carlito','italic 400 12px Carlito'].map(f=>document.fonts.load(f)));await document.fonts.ready}catch(_){}
   const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');
   fetch(FN+qs,{method:'POST',headers:{'Content-Type':'application/pdf'},body:blob}).catch(()=>{});
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
