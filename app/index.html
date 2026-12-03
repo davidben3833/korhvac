@@ -1719,7 +1719,7 @@ function openCust(id,pre,back){
   const prevEdit=edit;edit={col:'customers',obj:c,back,prevEdit,sites:(id?custSites(id):[]).map(x=>({...x})),contacts:(c.contacts||[]).map(x=>({...x}))};
   const jobs=id?S.jobs.filter(j=>j.customerId===id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')):[];
   const invs=id?S.invoices.filter(i=>i.customerId===id):[];const eqs=id?S.equipment.filter(e=>e.customerId===id):[];const ags=id?S.agreements.filter(a=>a.customerId===id):[];
-  const tgt=back==='job'||back==='call'?'#ov2':'#ov';
+  const tgt=back==='job'||back==='call'||back==='est'?'#ov2':'#ov';
   const html=`<h2>${id?esc(c.company||c.name):'New Customer'}<button class="sm" onclick="${tgt==='#ov2'?'closeM2()':'closeM()'}">✕</button></h2>
   <div class="fg">
    <div><label>Contact name *</label><input id="f_name" value="${esc(c.name)}"></div>
@@ -1757,6 +1757,7 @@ async function saveCust(){if(deny('customers'))return;const c=grab({...edit.obj}
   try{await save('customers',c)}catch(e){return}await saveSites(c.id);toast('Customer saved');
   if(back==='job'){closeM2();edit=prevEdit;edit.obj.customerId=c.id;edit.obj.site=edit.obj.site||c.address;drawJob()}
   else if(back==='call'){closeM2();UI.callQ='';UI.callCust=c.id;render()}
+  else if(back==='est'){closeM2();edit=prevEdit;const e=edit.obj;e.customerId=c.id;if(e.pro&&!String(e.pro.site||'').trim())e.pro.site=c.address||'';drawEst();if(e.pro)proTaxLookup()}
   else closeM();}
 
 /* ================= EQUIPMENT ================= */
@@ -2378,7 +2379,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   modal(`<h2>${isNew?'New Proposal':'Proposal '+esc(e.number)} ${!isNew?badge(e.status):''}<button class="sm" onclick="closeM()">✕</button></h2>${sigBanner(e,'estimates')}
   ${e.byTech?`<div class="treq pending" style="margin-bottom:10px">🛠️ <b>Requested by ${esc(e.techName||'technician')}</b> from job <a href="#" onclick="${e.jobId&&byId('jobs',e.jobId)?`openJob('${e.jobId}')`:''};return false">#${esc(e.jobNumber||'')}</a> · Urgency: <b>${esc(e.urgency||'Normal')}</b>${e.techHours?` · ${esc(e.techHours)} hrs labor`:''}
     ${e.techNotes?`<div style="margin-top:4px">“${esc(e.techNotes)}”</div>`:''}<div class="small mut" style="margin-top:4px">Prices were filled from the price book — review them, then email it. It goes out from service@korhvac.com. The tech never sees prices.</div></div>`:''}
-  <div class="fg"><div class="span2"><label>Customer *</label><select id="f_customerId" onchange="estCust()">${custOpts(e.customerId)}</select></div>
+  <div class="fg"><div class="span2"><label>Customer * <button class="sm" type="button" style="margin-left:6px" onclick="syncEst();openCust(null,{},'est')">＋ New customer</button></label><select id="f_customerId" onchange="estCust()">${custOpts(e.customerId)}</select></div>
    <div><label>Status</label><select id="f_status">${opts(['Draft','Sent','Approved','Declined'],e.status)}</select></div>
    <div><label>Job type</label><select id="f_jobType" onchange="setNumLetter(this.value);estTypeChg(this.value)">${DOC_TYPES.filter(t=>t[0]!=='M').map(([k,l])=>`<option value="${k}" ${(numLetter(e.number)||e.jobType||'')===k?'selected':''}>${k} — ${l}</option>`).join('')}${numLetter(e.number)||e.jobType?'':'<option value="" selected>— no letter (old number)</option>'}</select></div>
    <div><label>Proposal #</label><input id="f_number" value="${esc(e.number)}" placeholder="R-26-001-01"></div>
