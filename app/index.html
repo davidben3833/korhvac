@@ -38,6 +38,7 @@ button:disabled{opacity:.5;cursor:default}
 input,select,textarea{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--txt);width:100%}
 textarea{min-height:64px;resize:vertical}
 input:focus,select:focus,textarea:focus{outline:2px solid #cfcfcf;border-color:var(--accent)}
+.acl{display:none;position:absolute;z-index:60;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);max-height:280px;overflow:auto}.aci{padding:9px 12px;cursor:pointer;font-size:14px;border-bottom:1px solid var(--line)}.aci:last-child{border-bottom:0}.aci:hover,.aci.on{background:#f3f5f9}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:12px;margin-bottom:16px}
 .kpi .l{color:var(--mut);font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
@@ -1669,7 +1670,31 @@ async function sigSave(id){const cv=$('#sig');if(!cv._dirty){toast('Please sign 
 const custSites=cid=>S.sites.filter(x=>x.customerId===cid).sort((a,b)=>(b.isPrimary?1:0)-(a.isPrimary?1:0)||(a.name||a.address||'').localeCompare(b.name||b.address||''));
 function siteLabel(x){return (x.name&&x.name!=='Main'?x.name+' — ':'')+(x.address||'')}
 function siteOpts(cid,cur){const ss=custSites(cid);if(!ss.length)return '';return `<select onchange="pickSite(this)"><option value="">— Pick a location (${ss.length}) —</option>${ss.map(x=>`<option value="${x.id}" ${x.address===cur?'selected':''}>${esc(siteLabel(x))}</option>`).join('')}</select>`}
-function pickSite(sel){const x=byId('sites',sel.value);if(!x)return;const i=sel.parentNode.querySelector('input');if(i)i.value=x.address;if(edit&&edit.obj)edit.obj.siteId=x.id}
+/* ---- Address autocomplete: start typing, pick the address. Saved sites first, then OpenStreetMap (Photon — no key). ---- */
+const ADDR_IDS=['pp_site','f_site','f_address'];
+const US_ST={Alabama:'AL',Alaska:'AK',Arizona:'AZ',Arkansas:'AR',California:'CA',Colorado:'CO',Connecticut:'CT',Delaware:'DE','District of Columbia':'DC',Florida:'FL',Georgia:'GA',Hawaii:'HI',Idaho:'ID',Illinois:'IL',Indiana:'IN',Iowa:'IA',Kansas:'KS',Kentucky:'KY',Louisiana:'LA',Maine:'ME',Maryland:'MD',Massachusetts:'MA',Michigan:'MI',Minnesota:'MN',Mississippi:'MS',Missouri:'MO',Montana:'MT',Nebraska:'NE',Nevada:'NV','New Hampshire':'NH','New Jersey':'NJ','New Mexico':'NM','New York':'NY','North Carolina':'NC','North Dakota':'ND',Ohio:'OH',Oklahoma:'OK',Oregon:'OR',Pennsylvania:'PA','Rhode Island':'RI','South Carolina':'SC','South Dakota':'SD',Tennessee:'TN',Texas:'TX',Utah:'UT',Vermont:'VT',Virginia:'VA',Washington:'WA','West Virginia':'WV',Wisconsin:'WI',Wyoming:'WY'};
+const _acCache={};
+function addrFmt(p){const street=p.housenumber&&p.street?p.housenumber+' '+p.street:(p.street||p.name||'');if(!street)return null;
+  const boro=p.city==='New York'&&/^(Brooklyn|Queens|Bronx|The Bronx|Staten Island|Manhattan)$/.test(p.district||'')?p.district.replace('The ',''):'';
+  const city=boro||p.city||p.town||p.village||p.locality||p.county||'',st=US_ST[p.state]||p.state||'';
+  const v=[street,city,[st,p.postcode].filter(Boolean).join(' ')].filter(Boolean).join(', ');return{v,l:v,s:p.name&&p.housenumber&&p.name!==street?p.name:''}}
+async function addrSearch(q){const k=q.toLowerCase();
+  const saved=[...new Set([...(S.sites||[]).map(x=>x.address),...(S.customers||[]).map(c=>c.address)].filter(a=>a&&String(a).toLowerCase().replace(/\n/g,', ').includes(k)).map(a=>String(a).replace(/\s*\n\s*/g,', ')))].slice(0,3).map(a=>({v:a,l:a,s:'Saved'}));
+  let web=_acCache[k];if(!web){web=[];try{const r=await fetch('https://photon.komoot.io/api/?limit=7&lang=en&lat=40.72&lon=-74.0&q='+encodeURIComponent(q),{signal:AbortSignal.timeout(5000)});const d=await r.json();
+    web=(d.features||[]).filter(x=>(x.properties||{}).countrycode==='US').map(x=>addrFmt(x.properties)).filter(Boolean);_acCache[k]=web}catch(_){}}
+  const seen=new Set(saved.map(x=>x.v.toLowerCase()));return saved.concat(web.filter(x=>{const y=x.v.toLowerCase();if(seen.has(y))return false;seen.add(y);return true})).slice(0,7)}
+function addrAuto(inp){if(inp._ac)return;inp._ac=1;inp.setAttribute('autocomplete','off');const box=inp.parentNode;if(getComputedStyle(box).position==='static')box.style.position='relative';
+  const dd=document.createElement('div');dd.className='acl';box.appendChild(dd);let t=0,seq=0,items=[],hi=-1;
+  const hide=()=>{dd.style.display='none';hi=-1};
+  const show=()=>{if(!items.length)return hide();dd.innerHTML=items.map((a,k)=>`<div class="aci${k===hi?' on':''}" data-k="${k}">${esc(a.l)}${a.s?` <span class="mut small">${esc(a.s)}</span>`:''}</div>`).join('');
+    dd.style.top=(inp.offsetTop+inp.offsetHeight+2)+'px';dd.style.left=inp.offsetLeft+'px';dd.style.width=inp.offsetWidth+'px';dd.style.display='block'};
+  const pick=k=>{const a=items[k];if(!a)return;inp.value=a.v;items=[];hide();inp.dispatchEvent(new Event('change',{bubbles:true}))};
+  dd.addEventListener('mousedown',ev=>{const d=ev.target.closest('.aci');if(d){ev.preventDefault();pick(+d.dataset.k)}});
+  inp.addEventListener('blur',()=>setTimeout(hide,200));
+  inp.addEventListener('keydown',ev=>{if(dd.style.display!=='block')return;if(ev.key==='ArrowDown'){hi=Math.min(items.length-1,hi+1);show();ev.preventDefault()}else if(ev.key==='ArrowUp'){hi=Math.max(0,hi-1);show();ev.preventDefault()}else if(ev.key==='Enter'&&hi>=0){pick(hi);ev.preventDefault()}else if(ev.key==='Escape')hide()});
+  inp.addEventListener('input',()=>{clearTimeout(t);const q=inp.value.trim();if(q.length<3){items=[];return hide()}t=setTimeout(async()=>{const my=++seq;const r=await addrSearch(q);if(my!==seq||document.activeElement!==inp)return;items=r;hi=-1;show()},250)})}
+function addrAutoAll(){ADDR_IDS.forEach(id=>{const i=document.getElementById(id);if(i&&i.tagName==='INPUT')addrAuto(i)})}
+function pickSite(sel){const x=byId('sites',sel.value);if(!x)return;const i=sel.parentNode.querySelector('input');if(edit&&edit.obj)edit.obj.siteId=x.id;if(i){i.value=x.address;i.dispatchEvent(new Event('change',{bubbles:true}))}}
 function siteRows(){return (edit.sites||[]).map((x,n)=>`<tr><td><input id="sn_${n}" value="${esc(x.name||'')}" placeholder="Building / name"></td><td><input id="sa_${n}" value="${esc(x.address||'')}" placeholder="Street, City, ST ZIP"></td><td><input id="sc_${n}" value="${esc(x.contact||'')}" placeholder="On-site contact"></td><td><input id="sp_${n}" value="${esc(x.phone||'')}" placeholder="Phone"></td><td><input id="se_${n}" value="${esc(x.email||'')}" placeholder="Email"></td><td class="nowrap">${x.id&&byId('sites',x.id)?`<button class="sm" title="New job here" onclick="siteJob(${n})">+ Job</button>`:''}<button class="sm" title="Remove" onclick="siteSync();edit.sites.splice(${n},1);drawSites()">✕</button></td></tr>`).join('')}
 function drawSites(){const t=document.getElementById('siteTbl');if(t)t.innerHTML=siteRows()||'<tr><td class="mut small">No locations yet — add one</td></tr>';const h=document.getElementById('siteCnt');if(h)h.textContent=(edit.sites||[]).length}
 function siteSync(){(edit.sites||[]).forEach((x,n)=>{if(!document.getElementById('sa_'+n))return;x.name=v('sn_'+n);x.address=v('sa_'+n);x.contact=v('sc_'+n);x.phone=v('sp_'+n);x.email=v('se_'+n)})}
@@ -2069,7 +2094,7 @@ const L_=s=>(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
 function proCalc(e,o){const p={...PRO_DEF,...(e.pro||{})};let equip=0,cost=0,labor=0,other=0;
   (o.lines||[]).forEach(l=>{const q=+l.qty||0,c=+l.cost||0,mk=(l.mk===''||l.mk==null)?+p.markup:+l.mk;cost+=q*c;
     if(l.kind==='labor')labor+=q*c*(1+((l.mk===''||l.mk==null)?0:+l.mk)/100);else if(l.kind==='other')other+=q*c*(1+mk/100);else equip+=q*c*(1+mk/100)});
-  const tax=equip*(+p.tax||0)/100,raw=equip+tax+labor+other,r=+p.roundTo||0,calcd=r?Math.ceil(raw/r)*r:Math.round(raw*100)/100;
+  const tax=(isSvc(e)?equip+labor+other:equip)*(+p.tax||0)/100,raw=equip+tax+labor+other,r=+p.roundTo||0,calcd=r?Math.ceil(raw/r)*r:Math.round(raw*100)/100;
   const price=o.final!==''&&o.final!=null&&!isNaN(+o.final)&&+o.final>0?+o.final:calcd;
   return{equip,tax,labor,other,raw,calcd,price,cost,profit:price-tax-cost,margin:price-tax>0?(price-tax-cost)/(price-tax)*100:0}}
 const DOC_TYPES=[['S','Service / repair'],['R','Replacement'],['B','Rebate'],['P','Plans & specs bid'],['M','Maintenance contract']];
@@ -2082,7 +2107,7 @@ function proRevise(){proSync();syncEst();const e=edit.obj,base=/^((?:[A-Z]-)?\d{
   const n=JSON.parse(JSON.stringify(e));Object.assign(n,{id:uid(),number:num,status:'Draft',date:today(),sentAt:null,closedAt:null,approvedBy:null,approvedAt:null,jobId:null,selected:null,revOf:e.id});
   (n.pro&&n.pro.units||[]).forEach(u=>{delete u._new});edit.obj=n;drawEst();toast('Revision '+num+' — edit and save')}
 function proSync(){const e=edit.obj;if(!e.pro)return;['markup','tax','roundTo'].forEach(k=>{const x=el('pp_'+k);if(x)e.pro[k]=x.value===''?PRO_DEF[k]:+x.value});
-  ['scope','exclusions','site','drawings','dated','pay','jobdesc'].forEach(k=>{const x=el('pp_'+k);if(x)e.pro[k]=x.value});{const x=el('pp_deposit');if(x){const d=Math.round(+x.value);const nd=d>=5&&d<=100?d:30;if(nd!==(+e.pro.deposit||30))e.pro.depositManual=1;e.pro.deposit=nd}}{const x=el('pp_terms');if(x)e.pro.terms=x.value.trim()===PRO_TERMS_STD.trim()?'':x.value}
+  ['scope','exclusions','site','drawings','dated','pay','jobdesc'].forEach(k=>{const x=el('pp_'+k);if(x)e.pro[k]=x.value});{const x=el('pp_deposit');if(x){const d=Math.round(+x.value);const nd=d>=5&&d<=100?d:30;if(nd!==(+e.pro.deposit||30))e.pro.depositManual=1;e.pro.deposit=nd}}{const x=el('pp_terms');if(x)e.pro.terms=(x.value.trim()===PRO_TERMS_STD.trim()||x.value.trim()===PRO_TERMS_SVC.trim())?'':x.value}
   e.options.forEach((o,n)=>{const f=el('pf_'+n);if(f)o.final=f.value.replace(/[^\d.]/g,'')})}
 /* ---- Parts & equipment price memory: supplier prices saved per part # and per unit model ---- */
 const NK=x=>String(x||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
@@ -2202,18 +2227,19 @@ function proSection(){const e=edit.obj,p={...PRO_DEF,...e.pro},c=byId('customers
   return `<div id="pp_units"></div><div class="sec">✨ Build this job <span class="mut small" style="font-weight:400">— describe it and the assistant adds the items, scope and exclusions (needs the AI key). Or use “+ Job template” under the items.</span></div>
   <div style="display:flex;gap:6px"><input id="pp_jobdesc" value="${esc(e.pro.jobdesc||'')}" placeholder="e.g. Replace heat exchanger on Boiler 1 — or leave empty and the AI uses the units above"><button class="sm pri" onclick="proAI(this)" style="white-space:nowrap">✨ AI build job</button></div>
   <div class="sec">Pricing</div>
-  <div class="fg"><div><label>Markup % (each item can override)</label><input id="pp_markup" value="${esc(p.markup)}"></div><div><label>Sales tax % (equipment & materials)</label><input id="pp_tax" value="${esc(p.tax)}"></div><div><label>Round up to nearest $</label><input id="pp_roundTo" value="${esc(p.roundTo)}"></div></div>
+  <div class="fg"><div><label>Markup % (each item can override)</label><input id="pp_markup" value="${esc(p.markup)}"></div><div><label>Sales tax % ${isSvc(e)?'(service — parts & labor taxable)':'(equipment & materials)'} <span id="ppTaxJur" class="mut small">${e.pro.taxJur?'· '+esc(e.pro.taxJur):''}</span></label><div style="display:flex;gap:6px"><input id="pp_tax" value="${esc(p.tax)}" oninput="edit.obj.pro.taxJur='';el('ppTaxJur').textContent='· typed in'"><button class="sm" type="button" title="Look up the rate for the job site" onclick="proSync();edit.obj.pro.taxSite='';proTaxLookup()" style="white-space:nowrap">📍 By site</button></div></div><div><label>Round up to nearest $</label><input id="pp_roundTo" value="${esc(p.roundTo)}"></div></div>
   <div class="sec">Proposal details</div>
-  <div class="fg"><div class="span2"><label>To be done at (site)</label>${siteOpts(e.customerId,e.pro.site??c.address)}<input id="pp_site" value="${esc(e.pro.site??c.address??'')}"></div><div><label>Payment terms</label><select id="pp_pay" onchange="proSync();drawEst()">${Object.entries(PRO_PAY).map(([k,t])=>`<option value="${k}" ${(e.pro.pay||'deposit')===k?'selected':''}>${(k==='deposit'?t.replace('30%',(+e.pro.deposit||30)+'%'):t)}</option>`).join('')}</select>
+  <div class="fg"><div class="span2"><label>To be done at (site)</label>${siteOpts(e.customerId,e.pro.site??c.address)}<input id="pp_site" value="${esc(e.pro.site??c.address??'')}" placeholder="Start typing the address…" onchange="proTaxLookup()" ${custSites(e.customerId).length?'style="margin-top:4px"':''}></div><div><label>Payment terms</label><select id="pp_pay" onchange="proSync();drawEst()">${Object.entries(PRO_PAY).map(([k,t])=>`<option value="${k}" ${(e.pro.pay||'deposit')===k?'selected':''}>${(k==='deposit'?t.replace('30%',(+e.pro.deposit||30)+'%'):t)}</option>`).join('')}</select>
    ${(e.pro.pay||'deposit')==='deposit'?(()=>{const r=proDepositRec(e),cur=+e.pro.deposit||30;return `<div style="display:flex;gap:6px;align-items:center;margin-top:4px"><span class="small">Deposit %</span><input id="pp_deposit" value="${cur}" style="width:60px" onchange="proSync();drawEst()">${r.share>0&&r.pct!==cur?`<a href="#" class="small" onclick="proSync();edit.obj.pro.deposit=${r.pct};edit.obj.pro.depositManual=1;drawEst();return false">Equipment is ${Math.round(r.share*100)}% of the price → use ${r.pct}%</a>`:''}</div>`})():''}</div>
-  <div class="span2"><label>Based on Mechanical drawings</label><input id="pp_drawings" value="${esc(e.pro.drawings||'')}" placeholder="N/A"></div><div><label>Dated</label><input id="pp_dated" value="${esc(e.pro.dated||'')}" placeholder="N/A"></div></div>
+  ${isSvc(e)?'':`<div class="span2"><label>Based on Mechanical drawings</label><input id="pp_drawings" value="${esc(e.pro.drawings||'')}" placeholder="N/A"></div><div><label>Dated</label><input id="pp_dated" value="${esc(e.pro.dated||'')}" placeholder="N/A"></div>`}</div>
   <div class="sec">Scope of work — “We will:” <span class="mut small" style="font-weight:400">one bullet per line</span></div>
   <div style="display:flex;gap:6px;margin-bottom:6px"><button class="sm" onclick="proScopeFromItems()">+ “Furnish and Install” lines from equipment items</button></div>
   <textarea id="pp_scope" style="min-height:180px">${esc(e.pro.scope||'')}</textarea>
-  <div class="fg"><div class="span3"><label>Exclusions (one per line)</label><textarea id="pp_exclusions" style="min-height:130px">${esc(e.pro.exclusions??PRO_EXCL.join('\n'))}</textarea></div></div>
-  <div class="sec">Terms & conditions <span class="mut small" style="font-weight:400">— “# ” starts a section, “- ” a bullet; {price}, {company} and {payment} fill in automatically</span></div>
+  <div class="fg"><div class="span3"><label>Exclusions (one per line)</label><textarea id="pp_exclusions" style="min-height:${isSvc(e)?70:130}px">${esc(e.pro.exclusions??(isSvc(e)?PRO_EXCL_SVC:PRO_EXCL).join('\n'))}</textarea></div></div>
+  ${isSvc(e)?'<details><summary class="sec" style="cursor:pointer">Terms & conditions — short service terms <span class="mut small" style="font-weight:400">(tap to edit)</span></summary>':''}
+  ${isSvc(e)?'':`<div class="sec">Terms & conditions <span class="mut small" style="font-weight:400">— “# ” starts a section, “- ” a bullet; {price}, {company} and {payment} fill in automatically</span></div>`}
   <div style="display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap"><button class="sm pri" onclick="proAI(this,'terms')">✨ AI: fit terms to this job</button><button class="sm" onclick="proSync();edit.obj.pro.terms='';drawEst()">Reset to standard terms</button></div>
-  <textarea id="pp_terms" style="min-height:220px;font-size:12px">${esc((e.pro.terms||'').trim()||PRO_TERMS_STD)}</textarea>`}
+  <textarea id="pp_terms" style="min-height:${isSvc(e)?140:220}px;font-size:12px">${esc((e.pro.terms||'').trim()||(isSvc(e)?PRO_TERMS_SVC:PRO_TERMS_STD))}</textarea>${isSvc(e)?'</details>':''}`}
 function proFinish(e){if(!e.pro)return;if((e.pro.pay||'deposit')==='deposit'&&!e.pro.depositManual){const r=proDepositRec(e);if(r.share>0)e.pro.deposit=r.pct}(e.pro.units||[]).forEach(u=>{delete u._new});e.options.forEach(o=>{const c=proCalc(e,o);o.items=[{desc:(o.name&&e.options.length>1?o.name+' — ':'')+(e.title||'HVAC work')+' (per proposal)',qty:1,price:c.price,cost:c.cost}]})}
 const PRO_CSS=`.pdoc{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;color:#000;font-size:11pt;line-height:1.35}
 .pdoc .lh{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:1.5px solid #000;padding-bottom:2px}.pdoc .lh svg,.pdoc .lh img{height:62px!important;width:auto!important}
@@ -2250,11 +2276,26 @@ This proposal, upon acceptance, constitutes the entire agreement between the par
 In the event of a conflict between the Purchaser’s plans and specifications and the Contractor’s Scope of Work, the Contractor’s Scope of Work shall govern. Materials furnished by the Contractor shall be of equal or comparable quality to those specified.
 # 9. Cancellation
 The Purchaser may cancel this agreement within three (3) business days of acceptance. In the event of cancellation, the Purchaser shall reimburse the Contractor for all materials ordered and work performed prior to receipt of written notice of cancellation.`;
+const PRO_TERMS_SVC=`{company} (the "Contractor") is pleased to submit the following proposal for HVAC service and repair. This proposal, upon acceptance, is governed by the terms below.
+# 1. Scope of Work
+The Contractor shall furnish the labor and materials described in the Scope of Work above. Any item not listed is excluded unless agreed in writing.
+# 2. Warranty
+Labor is warranted for one (1) year from completion. Parts are warranted by the manufacturer under its published terms.
+# 3. Payment Terms
+The total price for this work is {price}, payable as follows:
+{payment}
+Amounts not paid when due accrue interest at 1.5% per month.
+# 4. Additional Work
+Any additional defective components or concealed conditions found during the work will be quoted separately before any further work is done.
+# 5. Limitation of Liability
+The Contractor's liability shall not exceed the price of this proposal. The Contractor is not liable for incidental or consequential damages.`;
+const PRO_EXCL_SVC=['Any additional defective components found during the work will be quoted separately.','Any work not listed in the scope above.'];
+const isSvc=e=>{const m=/^([A-Z])-\d{2}-/.exec((e&&e.number)||'');return (m?m[1]:(e&&e.jobType))==='S'};
 function proPayTxt(e){const pay=(e.pro||{}).pay||'deposit';
   return pay==='requisition'?['Requisitions: Payments are due based on monthly requisitions for work completed and equipment/materials delivered to the site, payable within 30 days of submission.']
    :pay==='completion'?['Payment in full is due upon completion of the work.']
    :[`Deposit: A ${+((e.pro||{}).deposit)||30}% deposit is required upon issuance of the Purchase Order.`,`Final Payment: The remaining balance is due within 30 days after completion of installation and final system testing${e.rebate?', and is not contingent upon the utility rebate program or any rebate disbursement':''}.`]}
-function proTerms(e,co,price){const L=co.legalName||co.name||'KOR HVAC LLC',txt=((e.pro||{}).terms||'').trim()||PRO_TERMS_STD;let out='',ul=false;
+function proTerms(e,co,price){const L=co.legalName||co.name||'KOR HVAC LLC',txt=((e.pro||{}).terms||'').trim()||(isSvc(e)?PRO_TERMS_SVC:PRO_TERMS_STD);let out='',ul=false;
   const close=()=>{if(ul){out+='</ul>';ul=false}};
   txt.split('\n').map(x=>x.trim()).filter(Boolean).forEach(l=>{
     if(l==='{payment}'){close();out+='<ul>'+proPayTxt(e).map(x=>`<li>${esc(x)}</li>`).join('')+'</ul>';return}
@@ -2270,10 +2311,10 @@ function proDoc(e){const c=byId('customers',e.customerId)||{},co=company(),p={..
   <div class="pbox"><b>PROPOSAL #${esc(e.number)}</b><span>${fdate(e.date)}</span></div>
   <div class="ct"><div><b>Contact:</b> ${esc(c.contact||c.name||'')}<br><b>Company:</b> ${esc(c.company||c.name||'')}${addr.map(a=>'<br>'+esc(a)).join('')}${c.phone?'<br>'+esc(c.phone):''}</div>
    <div class="r"><b>Project:</b> ${esc(e.title||'')}<br>${c.email?`<b>Email:</b> ${esc(c.email)}<br>`:''}${saddr.map(a=>esc(a)+'<br>').join('')}<b>Estimator:</b> ${esc(est)}</div></div>
-  <h4>SCOPE OF WORK</h4><div class="ar"><p>To be done at ${esc(String(site).replace(/\n/g,', '))}</p><p>Based on Mechanical drawings: ${esc(p.drawings||'N/A')}</p><p>Dated: ${esc(p.dated||'N/A')}</p>${p.showUnits!==false&&(p.units||[]).some(u=>u.make||u.model||u.tag)?`<p style="margin-bottom:2px"><b>Existing equipment:</b></p><ul style="margin:0 0 10px;padding-left:30px">${p.units.filter(u=>u.make||u.model||u.tag).map(u=>`<li>${esc(unitLine(u))}</li>`).join('')}</ul>`:''}</div>
+  <h4>SCOPE OF WORK</h4><div class="ar"><p>To be done at ${esc(String(site).replace(/\n/g,', '))}</p>${isSvc(e)?'':`<p>Based on Mechanical drawings: ${esc(p.drawings||'N/A')}</p><p>Dated: ${esc(p.dated||'N/A')}</p>`}${p.showUnits!==false&&(p.units||[]).some(u=>u.make||u.model||u.tag)?`<p style="margin-bottom:2px"><b>Existing equipment:</b></p><ul style="margin:0 0 10px;padding-left:30px">${p.units.filter(u=>u.make||u.model||u.tag).map(u=>`<li>${esc(unitLine(u))}</li>`).join('')}</ul>`:''}</div>
   <div style="font-weight:700;margin-top:6px">We will:</div><ul>${L_(p.scope).map(s=>/^—.*—$/.test(s)?`<li class="g">${esc(s.replace(/—/g,'').trim())}</li>`:`<li>${esc(s)}</li>`).join('')}</ul>
-  <h4 style="margin-top:34px">EXCLUSIONS</h4><ul>${L_(p.exclusions??PRO_EXCL.join('\n')).map(s=>`<li>${esc(s)}</li>`).join('')}</ul>
-  <h4>PRICING</h4>${sel.map(({o,c:cc})=>`<div class="price">${opts.length>1&&sel.length>1?esc(o.name)+' — ':''}Total cost of project installation including labor and materials………………${money(cc.price)}</div>`).join('')}
+  ${(()=>{const xs=L_(p.exclusions??(isSvc(e)?PRO_EXCL_SVC:PRO_EXCL).join('\n'));return xs.length?`<h4 style="margin-top:34px">EXCLUSIONS</h4><ul>${xs.map(s=>`<li>${esc(s)}</li>`).join('')}</ul>`:''})()}
+  <h4>PRICING</h4>${sel.map(({o,c:cc})=>`<div class="price">${opts.length>1&&sel.length>1?esc(o.name)+' — ':''}${isSvc(e)?'Total cost of repair including labor and materials':'Total cost of project installation including labor and materials'}………………${money(cc.price)}</div>`).join('')}
   <h4 style="margin:18px 0 2px">Quotation Validity</h4><div class="tc"><p>This quotation is valid for ${+e.valid||30} days from the date issued. If not accepted within this period, ${esc(L)} reserves the right to revise the terms and pricing.</p></div>
   ${proTerms(e,co,priceTxt)}
   <div class="ack"><b>Purchaser Acknowledgment</b><div class="tc" style="margin-top:6px">By signing below, the Purchaser acknowledges receipt of this proposal, accepts the terms and conditions set forth herein, and authorizes ${esc(L)} to proceed with the work described above.</div>
@@ -2317,14 +2358,26 @@ function vEst(){const t=today();
 function openEst(id,pre){
   let e=id?JSON.parse(JSON.stringify(byId('estimates',id))):{id:uid(),number:proNum(pre&&pre.rebate?'B':'R'),jobType:pre&&pre.rebate?'B':'R',status:'Draft',date:today(),options:[{name:'Option 1',desc:'',items:[],lines:[]}],selected:null,pro:(pre&&pre.byTech)?null:{...PRO_DEF,scope:'',exclusions:PRO_EXCL.join('\n'),pay:'deposit'},...(pre||{})};
   if(!e.options){e.options=[{name:'Option 1',desc:'',items:e.items||[]}]}
+  if(!id&&isSvc(e))svcDefaults(e);
   edit={col:'estimates',obj:e};drawEst();}
+// Service / repair proposals (job type S) use the short form: no drawings/dated, short terms, short exclusions, payment on completion.
+function svcDefaults(e){if(!e.pro)return;e.pro.pay='completion';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL.join('\n'))e.pro.exclusions=PRO_EXCL_SVC.join('\n')}
+function fullDefaults(e){if(!e.pro)return;if(e.pro.pay==='completion')e.pro.pay='deposit';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL_SVC.join('\n'))e.pro.exclusions=PRO_EXCL.join('\n')}
+function estTypeChg(L){syncEst();const e=edit.obj;e.jobType=L;L==='S'?svcDefaults(e):fullDefaults(e);drawEst()}
+function estCust(){const e=edit.obj,old=String((byId('customers',e.customerId)||{}).address||'').trim();syncEst();if(!e.pro){drawEst();return}
+  const s=String(e.pro.site||'').trim();if(!s||s===old){e.pro.site=(byId('customers',e.customerId)||{}).address||'';e.siteId=null;drawEst();proTaxLookup()}else drawEst()}
+// Sales tax follows the job site: looks up the rate for the "To be done at" address (same lookup as invoices). Typing a rate overrides it.
+async function proTaxLookup(){const e=edit.obj;if(!e||!e.pro)return;const s=String((el('pp_site')||{}).value??e.pro.site??'').trim();if(s.length<6||e.pro.taxSite===s)return;
+  e.pro.taxSite=s;const j=el('ppTaxJur');if(j)j.textContent='· looking up…';const r=await lookupTax(s);if(edit.obj!==e)return;const j2=el('ppTaxJur');
+  if(r&&r.rate!=null){proSync();e.pro.tax=+r.rate;e.pro.taxJur=r.label;const f=el('pp_tax');if(f)f.value=r.rate;if(j2)j2.textContent='· '+r.label;e.options.forEach((o,n)=>proLines(n));toast(`Sales tax ${r.rate}% — ${r.label}`)}
+  else{e.pro.taxJur='';if(j2)j2.textContent='· '+((r&&r.error)||'couldn’t find that address — type the rate')}}
 function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   modal(`<h2>${isNew?'New Proposal':'Proposal '+esc(e.number)} ${!isNew?badge(e.status):''}<button class="sm" onclick="closeM()">✕</button></h2>${sigBanner(e,'estimates')}
   ${e.byTech?`<div class="treq pending" style="margin-bottom:10px">🛠️ <b>Requested by ${esc(e.techName||'technician')}</b> from job <a href="#" onclick="${e.jobId&&byId('jobs',e.jobId)?`openJob('${e.jobId}')`:''};return false">#${esc(e.jobNumber||'')}</a> · Urgency: <b>${esc(e.urgency||'Normal')}</b>${e.techHours?` · ${esc(e.techHours)} hrs labor`:''}
     ${e.techNotes?`<div style="margin-top:4px">“${esc(e.techNotes)}”</div>`:''}<div class="small mut" style="margin-top:4px">Prices were filled from the price book — review them, then email it. It goes out from service@korhvac.com. The tech never sees prices.</div></div>`:''}
-  <div class="fg"><div class="span2"><label>Customer *</label><select id="f_customerId">${custOpts(e.customerId)}</select></div>
+  <div class="fg"><div class="span2"><label>Customer *</label><select id="f_customerId" onchange="estCust()">${custOpts(e.customerId)}</select></div>
    <div><label>Status</label><select id="f_status">${opts(['Draft','Sent','Approved','Declined'],e.status)}</select></div>
-   <div><label>Job type</label><select id="f_jobType" onchange="setNumLetter(this.value)">${DOC_TYPES.filter(t=>t[0]!=='M').map(([k,l])=>`<option value="${k}" ${(numLetter(e.number)||e.jobType||'')===k?'selected':''}>${k} — ${l}</option>`).join('')}${numLetter(e.number)||e.jobType?'':'<option value="" selected>— no letter (old number)</option>'}</select></div>
+   <div><label>Job type</label><select id="f_jobType" onchange="setNumLetter(this.value);estTypeChg(this.value)">${DOC_TYPES.filter(t=>t[0]!=='M').map(([k,l])=>`<option value="${k}" ${(numLetter(e.number)||e.jobType||'')===k?'selected':''}>${k} — ${l}</option>`).join('')}${numLetter(e.number)||e.jobType?'':'<option value="" selected>— no letter (old number)</option>'}</select></div>
    <div><label>Proposal #</label><input id="f_number" value="${esc(e.number)}" placeholder="R-26-001-01"></div>
    <div class="span2"><label>Email to <span class="mut small">(more than one: separate with commas)</span></label><input id="f_emailTo" value="${esc(e.emailTo||'')}" placeholder="${esc((byId('customers',e.customerId)||{}).email||'customer email')}"></div>
    <div><label>CC</label><input id="f_emailCc" value="${esc(e.emailCc||'')}" placeholder="name@company.com, …"></div>
@@ -2346,7 +2399,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   ${!isNew?`<button onclick="emailEst()">✉️ Email to customer</button>`:''}
   ${!isNew&&!e.jobId?`<button onclick="estToJob()">Approve → Create Job</button>`:''}${e.jobId?`<button onclick="openJob('${e.jobId}')">View Job</button>`:''}
   <button onclick="closeM()">Cancel</button><button class="pri" onclick="saveEst()">Save</button></div>`);
-  e.options.forEach((o,n)=>e.pro?proLines(n):itemsEditor('oi_'+n,o.items,()=>0));if(e.pro){proUnitsDraw();if(!(PR.rows||[]).length)loadPrices().then(()=>{if(edit.obj===e)e.options.forEach((o,n)=>proLines(n))}).catch(()=>{})}}
+  e.options.forEach((o,n)=>e.pro?proLines(n):itemsEditor('oi_'+n,o.items,()=>0));if(e.pro){proUnitsDraw();if(!byId('estimates',e.id))proTaxLookup();if(!(PR.rows||[]).length)loadPrices().then(()=>{if(edit.obj===e)e.options.forEach((o,n)=>proLines(n))}).catch(()=>{})}}
 function syncEst(){const e=edit.obj;proSync();grab(e,['customerId','status','number','emailTo','emailCc','title','date','followUp','valid','rebate','notes']);e.options.forEach((o,n)=>{o.name=v('on_'+n)||o.name;o.desc=v('od_'+n)})}
 function finishEst(){syncEst();const e=edit.obj;proFinish(e);e.options.forEach(o=>o.items=o.items.filter(i=>i.desc||+i.price));if(e.status==='Sent'&&!e.followUp)e.followUp=addDays(today(),3);if(e.status==='Sent'&&!e.sentAt)e.sentAt=today();if(['Approved','Declined'].includes(e.status)&&!e.closedAt)e.closedAt=today();return e}
 async function saveEst(){if(deny('estimates'))return;const e=finishEst();if(!e.customerId){toast('Pick a customer');return}e.number=String(e.number||'').trim();if(!e.number){toast('Enter a proposal number');return}if(S.estimates.some(x=>x.id!==e.id&&String(x.number).trim().toLowerCase()===e.number.toLowerCase())){toast('Proposal # '+e.number+' is already used');return}try{await save('estimates',e);closeM();toast('Proposal saved');uploadProPdf(JSON.parse(JSON.stringify(e)));proLearn(e).then(()=>e.pro&&save('estimates',e).catch(()=>{}))}catch(x){}}
@@ -3087,7 +3140,7 @@ async function saveVeh(keep){if(deny('fleet_edit'))return;const x=grab({...edit.
 async function delVeh(id){if(!confirm('Delete this vehicle? Past mileage stays on the jobs. (Tip: set it Inactive instead to keep it in reports.)'))return;await remove('vehicles',id);closeM();toast('Vehicle deleted')}
 
 /* ================= MODAL ================= */
-function modal(h){$('#modal').innerHTML=h;$('#ov').classList.add('show');$('#ov').scrollTop=0;hydratePhotos();const t=document.querySelector('#modal .thr');if(t)t.scrollTop=t.scrollHeight}
+function modal(h){$('#modal').innerHTML=h;$('#ov').classList.add('show');$('#ov').scrollTop=0;hydratePhotos();addrAutoAll();const t=document.querySelector('#modal .thr');if(t)t.scrollTop=t.scrollHeight}
 function closeM(){$('#ov').classList.remove('show');$('#modal').innerHTML=''}
 $('#ov').addEventListener('mousedown',e=>{if(e.target.id==='ov')closeM()});
 $('#ov2').addEventListener('mousedown',e=>{if(e.target.id==='ov2')closeM2()});
