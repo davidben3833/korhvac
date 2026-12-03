@@ -940,6 +940,8 @@ async function save(col,obj){
   if(['jobs','invoices','estimates'].includes(col))autoText(col,prev,obj);
 }
 async function remove(col,id){
+  if(sb&&col==='jobs'){if(S.invoices.some(i=>i.jobId===id)){toast('This job has an invoice — delete or void the invoice first');return}
+    try{await sb.from('service_requests').update({job_id:null}).eq('job_id',id)}catch(_){}} // a portal request linked to the job no longer blocks deleting it (the request stays)
   if(sb){const{data,error}=await sb.from(TBL[col].t).delete().eq('id',id).select('id');if(error)toast(error.message.includes('security')?'You don’t have permission to delete this':'Delete failed: '+error.message);else if(!data||!data.length)toast('You don’t have permission to delete this — ask an Admin');else{S[col]=S[col].filter(x=>x.id!==id);render()}}
   else if(db){try{await db.collection(col).doc(id).delete()}catch(e){toast('Delete failed')}}
   else{S[col]=S[col].filter(x=>x.id!==id);lsSet(col,JSON.stringify(S[col]));render()}
