@@ -2368,6 +2368,23 @@ function openEst(id,pre){
 function svcDefaults(e){if(!e.pro)return;e.pro.pay='completion';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL.join('\n'))e.pro.exclusions=PRO_EXCL_SVC.join('\n')}
 function fullDefaults(e){if(!e.pro)return;if(e.pro.pay==='completion')e.pro.pay='deposit';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL_SVC.join('\n'))e.pro.exclusions=PRO_EXCL.join('\n')}
 function estTypeChg(L){syncEst();const e=edit.obj;e.jobType=L;L==='S'?svcDefaults(e):fullDefaults(e);drawEst()}
+// 📧 From email: find the client's email in your KOR mailboxes; the AI pulls out the client + job and fills the proposal.
+function estMail(q){const box=$('#modal2');box.innerHTML=`<h2>Client from email <button class="sm" onclick="closeM2()">✕</button></h2>
+  <div style="display:flex;gap:6px"><input id="mq" placeholder="Name, company, address or subject…" value="${esc(q||'')}" onkeydown="if(event.key==='Enter')estMailFind()"><button class="pri" onclick="estMailFind()">Search</button></div>
+  <div class="small mut" style="margin:6px 0">Looks in your mailbox and estimating@ / info@ / service@korhvac.com. Leave empty for the latest emails.</div><div id="mres"></div>`;$('#ov2').classList.add('show');setTimeout(()=>{const i=el('mq');if(i)i.focus()},50);estMailFind()}
+async function estMailFind(){const r=el('mres');if(!r)return;r.innerHTML='<div class="empty">Searching…</div>';
+  const{data,error}=await sb.functions.invoke('mail-client',{body:{action:'search',q:v('mq')}});let err=error&&error.message;if(error){try{err=(await error.context.json()).error||err}catch(_){}}
+  if(err||!data||data.error){r.innerHTML=`<div class="empty">${esc(err||(data&&data.error)||'Could not search')}</div>`;return}
+  window._mres=data.messages||[];r.innerHTML=_mres.length?_mres.map((m,k)=>`<div class="box click" style="cursor:pointer;margin-bottom:6px" onclick="estMailPick(${k},this)"><b>${esc(m.subject)}</b><div class="small">${esc(m.from)} · ${fdt(m.at)} <span class="mut">(${esc(m.box)})</span></div><div class="small mut">${esc(m.preview)}</div></div>`).join(''):'<div class="empty">No emails found</div>'}
+async function estMailPick(k,div){const m=(window._mres||[])[k];if(!m)return;div.style.opacity=.5;div.querySelector('b').textContent='✨ Reading…';
+  const{data,error}=await sb.functions.invoke('mail-client',{body:{action:'read',box:m.box,id:m.id}});let err=error&&error.message;if(error){try{err=(await error.context.json()).error||err}catch(_){}}
+  if(err||!data||data.error){toast(err||data.error);div.style.opacity=1;div.querySelector('b').textContent=m.subject;return}
+  const e=edit.obj,d=data,lc=x=>String(x||'').trim().toLowerCase();
+  if(!String(e.title||'').trim()&&d.title)e.title=d.title;if(e.pro){if(d.job)e.pro.jobdesc=d.job;const site=d.site||d.address;if(site){e.pro.site=site;e.pro.taxSite=''}}
+  if(d.email&&!e.emailTo)e.emailTo=d.email;
+  const found=S.customers.find(c=>(d.email&&(lc(c.email)===lc(d.email)||lc(c.billEmail)===lc(d.email)))||(d.company&&lc(c.company)===lc(d.company)));
+  if(found){e.customerId=found.id;closeM2();drawEst();if(e.pro)proTaxLookup();toast('Client found: '+(found.company||found.name)+' — job filled in from the email');return}
+  closeM2();openCust(null,{company:d.company||'',name:d.name||'',phone:d.phone||'',email:d.email||'',address:d.address||d.site||'',ctype:/resid/i.test(d.ctype||'')?'Residential':'Commercial'},'est');toast('New client from the email — check and Save')}
 function estCust(){const e=edit.obj,old=String((byId('customers',e.customerId)||{}).address||'').trim();syncEst();if(!e.pro){drawEst();return}
   const s=String(e.pro.site||'').trim();if(!s||s===old){e.pro.site=(byId('customers',e.customerId)||{}).address||'';e.siteId=null;drawEst();proTaxLookup()}else drawEst()}
 // Sales tax follows the job site: looks up the rate for the "To be done at" address (same lookup as invoices). Typing a rate overrides it.
@@ -2379,7 +2396,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   modal(`<h2>${isNew?'New Proposal':'Proposal '+esc(e.number)} ${!isNew?badge(e.status):''}<button class="sm" onclick="closeM()">✕</button></h2>${sigBanner(e,'estimates')}
   ${e.byTech?`<div class="treq pending" style="margin-bottom:10px">🛠️ <b>Requested by ${esc(e.techName||'technician')}</b> from job <a href="#" onclick="${e.jobId&&byId('jobs',e.jobId)?`openJob('${e.jobId}')`:''};return false">#${esc(e.jobNumber||'')}</a> · Urgency: <b>${esc(e.urgency||'Normal')}</b>${e.techHours?` · ${esc(e.techHours)} hrs labor`:''}
     ${e.techNotes?`<div style="margin-top:4px">“${esc(e.techNotes)}”</div>`:''}<div class="small mut" style="margin-top:4px">Prices were filled from the price book — review them, then email it. It goes out from service@korhvac.com. The tech never sees prices.</div></div>`:''}
-  <div class="fg"><div class="span2"><label>Customer * <button class="sm" type="button" style="margin-left:6px" onclick="syncEst();openCust(null,{},'est')">＋ New customer</button></label><select id="f_customerId" onchange="estCust()">${custOpts(e.customerId)}</select></div>
+  <div class="fg"><div class="span2"><label>Customer * <button class="sm" type="button" style="margin-left:6px" onclick="syncEst();openCust(null,{},'est')">＋ New customer</button><button class="sm" type="button" style="margin-left:4px" onclick="syncEst();estMail()">📧 From email</button></label><select id="f_customerId" onchange="estCust()">${custOpts(e.customerId)}</select></div>
    <div><label>Status</label><select id="f_status">${opts(['Draft','Sent','Approved','Declined'],e.status)}</select></div>
    <div><label>Job type</label><select id="f_jobType" onchange="setNumLetter(this.value);estTypeChg(this.value)">${DOC_TYPES.filter(t=>t[0]!=='M').map(([k,l])=>`<option value="${k}" ${(numLetter(e.number)||e.jobType||'')===k?'selected':''}>${k} — ${l}</option>`).join('')}${numLetter(e.number)||e.jobType?'':'<option value="" selected>— no letter (old number)</option>'}</select></div>
    <div><label>Proposal #</label><input id="f_number" value="${esc(e.number)}" placeholder="R-26-001-01"></div>
