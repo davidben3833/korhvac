@@ -1555,6 +1555,7 @@ function drawJob(){
   <div class="sec">Notify Customer</div><div style="display:flex;gap:6px;flex-wrap:wrap">
    <button class="sm" onclick="notifyJob('confirm')">✉️ Appointment confirmation</button><button class="sm" onclick="notifyJob('ontheway')">✉️ Tech on the way</button><button class="sm" onclick="notifyJob('done')">✉️ Work completed</button><button class="sm" onclick="notifyJob('sms')">💬 Text message</button></div>`:''}
   <div class="mfoot">${!isNew?`<button class="danger" onclick="delRec('jobs','${j.id}')">Delete</button>`:''}<span class="sp"></span>
+  ${!isNew?`<button onclick="jobDoneEmail()" title="Emails the customer that the work is finished — only when you click">✉️ Send “work completed”</button>`:''}
   ${inv?`<button onclick="closeM();openInv('${inv.id}')">View invoice ${esc(inv.number)}</button>`:(!isNew?`<button onclick="jobToInv()">Create Invoice</button>`:'')}
   <button onclick="closeM()">Cancel</button><button class="pri" onclick="saveJob()">Save Job</button></div>`);
   applyLabor(j);itemsEditor('items',j.items,()=>0,{labor:j});
@@ -2404,6 +2405,10 @@ function syncEst(){const e=edit.obj;proSync();grab(e,['customerId','status','num
 function finishEst(){syncEst();const e=edit.obj;proFinish(e);e.options.forEach(o=>o.items=o.items.filter(i=>i.desc||+i.price));if(e.status==='Sent'&&!e.followUp)e.followUp=addDays(today(),3);if(e.status==='Sent'&&!e.sentAt)e.sentAt=today();if(['Approved','Declined'].includes(e.status)&&!e.closedAt)e.closedAt=today();return e}
 async function saveEst(){if(deny('estimates'))return;const e=finishEst();if(!e.customerId){toast('Pick a customer');return}e.number=String(e.number||'').trim();if(!e.number){toast('Enter a proposal number');return}if(S.estimates.some(x=>x.id!==e.id&&String(x.number).trim().toLowerCase()===e.number.toLowerCase())){toast('Proposal # '+e.number+' is already used');return}try{await save('estimates',e);closeM();toast('Proposal saved');uploadProPdf(JSON.parse(JSON.stringify(e)));proLearn(e).then(()=>e.pro&&save('estimates',e).catch(()=>{}))}catch(x){}}
 async function followedUp(id){const e=byId('estimates',id);try{await save('estimates',{...e,followUp:addDays(today(),4),followUps:(e.followUps||0)+1});toast('Next follow-up in 4 days')}catch(x){}}
+// "Work completed" email is never automatic — the office clicks this to send it.
+async function jobDoneEmail(){const j=edit.obj;const c=byId('customers',j.customerId)||{};const to=c.email||c.billEmail;if(!to){toast('No email on file for this customer');return}
+  if(!confirm('Email "work completed" to '+(c.company||c.name)+' ('+to+')?'))return;
+  try{if(!byId('jobs',j.id))return toast('Save the job first');const{error}=await sb.rpc('email_now',{p_kind:'completed',p_id:j.id});toast(error?sbErr(error):'✉️ “Work completed” sent to '+to)}catch(x){toast('Could not send')}}
 async function estToJob(){const e=finishEst();if(!e.customerId){toast('Pick a customer');return}
   if(e.options.length>1&&e.selected==null){toast('Mark which option the customer picked first');return}
   const o=e.options[e.selected??0];const c=byId('customers',e.customerId)||{};const svc=isSvc(e)&&e.pro;
