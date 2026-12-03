@@ -52,7 +52,7 @@ const PRO_CSS=`.pdoc{font-family:Calibri,Carlito,'Segoe UI',Arial,sans-serif;col
 function proCalc(e,o){const p={...PRO_DEF,...(e.pro||{})};let equip=0,cost=0,labor=0,other=0;
   (o.lines||[]).forEach(l=>{const q=+l.qty||0,c=+l.cost||0,mk=(l.mk===''||l.mk==null)?+p.markup:+l.mk;cost+=q*c;
     if(l.kind==='labor')labor+=q*c*(1+((l.mk===''||l.mk==null)?0:+l.mk)/100);else if(l.kind==='other')other+=q*c*(1+mk/100);else equip+=q*c*(1+mk/100)});
-  const tax=(isSvc(e)?equip+labor+other:equip)*(+p.tax||0)/100,raw=equip+tax+labor+other,r=+p.roundTo||0,calcd=r?Math.ceil(raw/r)*r:Math.round(raw*100)/100;
+  const tax=(isSvc(e)?equip+labor+other:equip)*(+p.tax||0)/100,raw=equip+tax+labor+other,r=isSvc(e)?0:(+p.roundTo||0),calcd=r?Math.ceil(raw/r)*r:Math.round(raw*100)/100;
   const price=o.final!==''&&o.final!=null&&!isNaN(+o.final)&&+o.final>0?+o.final:calcd;
   return{equip,tax,labor,other,raw,calcd,price,cost,profit:price-tax-cost,margin:price-tax>0?(price-tax-cost)/(price-tax)*100:0}}
 const PRO_TERMS_SVC=`{company} (the "Contractor") is pleased to submit the following proposal for HVAC service and repair. This proposal, upon acceptance, is governed by the terms below.
