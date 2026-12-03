@@ -2151,7 +2151,7 @@ function proLines(n){const e=edit.obj,o=e.options[n],p={...PRO_DEF,...e.pro};o.l
     if(t.hasAttribute('data-tpl')&&t.value){const[g,k]=t.value.split('|');proTemplate(n,g,k)}
     if(t.hasAttribute('data-pb')&&t.value){const x=byId('pricebook',t.value);o.lines.push({desc:x.name,qty:1,cost:+x.cost||+x.price||0,kind:/labor/i.test(x.category||'')?'labor':'material',src:'Pricebook'});proLines(n)}};
   box.onclick=ev=>{const b=ev.target.closest('[data-add],[data-del],[data-bump]');if(!b)return;
-    if(b.dataset.bump!=null){const cc=proCalc(e,{...o,final:''});const cur=+o.final||cc.calcd;o.final=+b.dataset.bump?String(Math.ceil(cur*(1+b.dataset.bump/100)/(+p.roundTo||1))*(+p.roundTo||1)):'';return proLines(n)}
+    if(b.dataset.bump!=null){const cc=proCalc(e,{...o,final:''});const cur=+o.final||cc.calcd;o.final=+b.dataset.bump?String(isSvc(e)?Math.round(cur*(1+b.dataset.bump/100)*100)/100:Math.ceil(cur*(1+b.dataset.bump/100)/(+p.roundTo||1))*(+p.roundTo||1)):'';return proLines(n)}
     if(b.dataset.del!=null){o.lines.splice(+b.dataset.del,1);return proLines(n)}
     const k=b.dataset.add;if(k==='pricelist')return pickPrice(n);o.lines.push(k==='labor'?{desc:'Labor',qty:1,cost:'',kind:'labor'}:{desc:'',qty:1,cost:'',kind:'equip'});proLines(n)}}
 function proTemplate(n,g,k){const t=JOB_LIB[g]&&JOB_LIB[g][k];if(!t)return;proSync();const e=edit.obj,o=e.options[n];o.lines=o.lines||[];
