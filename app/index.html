@@ -2406,8 +2406,10 @@ async function saveEst(){if(deny('estimates'))return;const e=finishEst();if(!e.c
 async function followedUp(id){const e=byId('estimates',id);try{await save('estimates',{...e,followUp:addDays(today(),4),followUps:(e.followUps||0)+1});toast('Next follow-up in 4 days')}catch(x){}}
 async function estToJob(){const e=finishEst();if(!e.customerId){toast('Pick a customer');return}
   if(e.options.length>1&&e.selected==null){toast('Mark which option the customer picked first');return}
-  const o=e.options[e.selected??0];const c=byId('customers',e.customerId)||{};
-  const j={id:uid(),number:nextNum('jobs','J-',1001),customerId:e.customerId,site:c.address||'',type:'Install',priority:'Normal',status:'Unscheduled',date:'',time:'',duration:'8',description:(e.title||'')+(o.name?' — '+o.name:'')+(o.desc?'\n'+o.desc:''),items:JSON.parse(JSON.stringify(o.items)),estimateId:e.id,created:today()};
+  const o=e.options[e.selected??0];const c=byId('customers',e.customerId)||{};const svc=isSvc(e)&&e.pro;
+  // Service: tax is charged on the invoice as its own line — job/invoice carry the pre-tax price, invoice is taxable at the site's rate.
+  let items=JSON.parse(JSON.stringify(o.items));if(svc){const cc=proCalc(e,o),rt=+((e.pro||{}).tax)||0;const pre=(o.final!==''&&o.final!=null&&+o.final>0)?Math.round(+o.final/(1+rt/100)*100)/100:Math.round((cc.price-cc.tax)*100)/100;items=[{desc:(e.title||'Service / repair')+(o.name&&e.options.length>1?' — '+o.name:'')+' (per proposal '+e.number+')',qty:1,price:pre,cost:cc.cost}]}
+  const j={id:uid(),number:nextNum('jobs','J-',1001),customerId:e.customerId,site:(e.pro&&String(e.pro.site||'').trim())||c.address||'',siteId:e.siteId||'',type:svc?'Repair':'Install',priority:'Normal',status:'Unscheduled',date:'',time:'',duration:'8',description:(e.title||'')+(o.name?' — '+o.name:'')+(o.desc?'\n'+o.desc:''),items,estimateId:e.id,created:today()};
   e.status='Approved';e.closedAt=e.closedAt||today();e.jobId=j.id;
   try{await save('estimates',e);await save('jobs',j);
    if(e.rebate==='Yes'&&!S.rebates.some(r=>r.estimateId===e.id))await save('rebates',{id:uid(),customerId:e.customerId,estimateId:e.id,jobId:j.id,measure:e.title,status:'Pre-approval',created:today()});
