@@ -2654,7 +2654,7 @@ function loadJs(src){return new Promise((res,rej)=>{if([...document.scripts].som
 async function invPdfJob(i,run){
   if(!window.html2pdf){try{await loadJs(new URL('html2pdf.bundle.min.js',location.href).href)}catch(e){try{await loadJs('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js')}catch(_){throw new Error('Could not load the PDF tool')}}}
   const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:760px;background:#fff;padding:0';box.innerHTML=`<style>${INV_CSS}</style><div style="background:#fff">${invDoc(i).replace(INV_LOGO,`<img src="${INV_LOGO_PNG}" style="width:145px;height:86px;display:block">`)}</div>`;document.body.appendChild(box);
-  box.lastElementChild.style.width='740px';
+  Object.assign(box.lastElementChild.style,{width:'740px',boxSizing:'border-box',paddingRight:'18px',paddingLeft:'4px',overflow:'hidden'});
   try{return await run(html2pdf().set({margin:[10,10,10,10],filename:`KOR-HVAC-Invoice-${i.number}.pdf`,...PDF_LITE(),jsPDF:{unit:'mm',format:'letter',compress:true,orientation:'portrait'},pagebreak:{mode:['css','legacy']}}).from(box.lastElementChild))}finally{box.remove()}}
 async function pdfInv(){if($('#modal').querySelector('#f_customerId'))syncInv();const i=edit.obj;toast('Preparing PDF…');
   try{await invPdfJob(i,w=>w.save());toast('PDF downloaded')}catch(e){toast('PDF failed — use Print → Save as PDF')}}
