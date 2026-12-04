@@ -900,7 +900,7 @@ const custExempt=id=>!!(byId('customers',id)||{}).taxExempt;
 async function applyTaxLookup(i){if(custExempt(i.customerId)&&(i.taxMode||'taxable')==='taxable')i.taxMode='exempt';if((i.taxMode||'taxable')!=='taxable'){i.taxRate='0';return null}const r=await lookupTax(invSite(i));if(r&&r.rate!=null){i.taxRate=String(r.rate);i.taxLook=i.taxRate;i.taxJur=r.label}return r}
 function cardFeePct(i){if(i&&i.waiveCardFee)return 0;const v=company().cardFeePct;return v===''||v==null?3:(+v||0)}
 function taxLineHTML(i,t){const m=i.taxMode||'taxable';if(m!=='taxable')return `<div><span>Sales tax — exempt (${m==='capital'?'capital improvement / installation':'tax-exempt customer'})</span><span>${money(0)}</span></div>`;return +i.taxRate?`<div><span>Sales tax ${esc(i.taxRate)}%${i.taxJur?' · '+esc(i.taxJur):''}</span><span>${money(t.tax)}</span></div>`:''}
-function nextNum(c,prefix,start){let m=start;S[c].forEach(x=>{const n=parseInt(String(x.number||'').replace(/\D/g,''));if(n>=m)m=n+1});return prefix+m}
+function nextNum(c,prefix,start){let m=start;S[c].forEach(x=>{const raw=String(x.number||'');const n=c==='invoices'?parseInt((raw.match(/\d+/)||[''])[0]):parseInt(raw.replace(/\D/g,''));if(n>=m)m=n+1});return prefix+m}
 function badge(s){return `<span class="badge b-${esc(String(s).split(' ')[0])}">${esc(s)}</span>`}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),2600)}
 function setSync(txt,cls){const e=$('#sync');e.className='sync '+(cls||'');e.querySelector('span').textContent=txt}
