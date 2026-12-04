@@ -849,7 +849,7 @@ const JOB_TYPES=['Service Call','Repair','Maintenance','Install','Emergency','Es
 const PRIOS=['Normal','High','Emergency','Low'];
 const EQ_TYPES=['Rooftop Unit (RTU)','Split System','Heat Pump','Furnace','Boiler','Chiller','Air Handler','Mini-Split','PTAC','Cooling Tower','Exhaust Fan','Make-Up Air','Water Heater','Controls/BMS','Other'];
 const REBATE_ST=['Pre-approval','Approved','Installed','Submitted','Paid','Denied'];
-const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
+const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
 const VIEWS=NAV.filter(n=>n.length>1);
 let db=null,mcp=null,assets=null,downloads=null,view='dashboard',sb=null,me=null;
 const isAdmin=()=>!sb||(me&&(me.base||me.role)==='Admin');
@@ -1237,7 +1237,7 @@ function render(){
   if(!isAdmin()&&!canSee(view))view=VIEWS.map(n=>n[0]).find(k=>canSee(k))||'dashboard';
   $('#nav').innerHTML=NAV.filter(n=>n.length===1||isAdmin()||canSee(n[0])).map(n=>n.length===1?`<div class="grp">${n[0]}</div>`:`<a href="#${n[0]}" class="${n[0]===view?'on':''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
   mDraw();
-  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
+  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
   $('#main').innerHTML=fn();
   if(aid&&!$('#ov').contains(a)&&!$('#ov2').contains(a)){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(_){}}}
   if(view==='dispatch'){wireDnD();loadDispAlerts()}
@@ -2350,6 +2350,47 @@ async function proPreview(){proSync();syncEst();proFinish(edit.obj);const e=edit
     const b=el('pv_box');if(b)await showPdf(blob,b)}
   catch(err){const b=el('pv_box');if(b){b.style.cssText='height:78vh;overflow:auto;background:#525659;border-radius:8px;padding:20px';b.innerHTML=`<style>${PRO_CSS}</style><div style="background:#fff;max-width:816px;margin:0 auto;padding:48px 52px;box-shadow:0 2px 10px rgba(0,0,0,.4)">${proDoc(e)}</div>`}}}
 
+/* ===== 📁 Projects: one folder per job address — every proposal & revision, job, invoice and file (submittals, quotes, drawings) for that address ===== */
+const projKey=a=>{let t=String(a||'').split(/\n|,/)[0].toLowerCase().replace(/[.#]/g,' ');
+  t=t.replace(/\b(street)\b/g,'st').replace(/\b(avenue)\b/g,'ave').replace(/\b(road)\b/g,'rd').replace(/\b(boulevard)\b/g,'blvd').replace(/\b(place)\b/g,'pl').replace(/\b(drive)\b/g,'dr').replace(/\b(lane)\b/g,'ln').replace(/\b(\d+)(st|nd|rd|th)\b/g,'$1');
+  return t.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')};
+function projAll(){const P={};const add=(addr,kind,o,cid,d)=>{const k=projKey(addr);if(!k||k.length<3)return;const p=P[k]=P[k]||{key:k,addr:'',cust:null,props:[],jobs:[],invs:[],last:''};
+  if(String(addr).length>p.addr.length)p.addr=String(addr).replace(/\s*\n\s*/g,', ');if(cid)p.cust=cid;p[kind].push(o);if((d||'')>p.last)p.last=d||''};
+  S.estimates.forEach(e=>add((e.pro&&e.pro.site)||(byId('customers',e.customerId)||{}).address,'props',e,e.customerId,e.date));
+  S.jobs.forEach(j=>add(j.site||(byId('customers',j.customerId)||{}).address,'jobs',j,j.customerId,j.date));
+  S.invoices.forEach(i=>{const j=byId('jobs',i.jobId);add(i.site||(j&&j.site)||(byId('customers',i.customerId)||{}).address,'invs',i,i.customerId,i.date)});
+  return Object.values(P).sort((a,b)=>b.last.localeCompare(a.last))}
+function vProj(){const q=String(UI.projQ||'').toLowerCase();const L=projAll().filter(p=>!q||(p.addr+' '+custName(p.cust)).toLowerCase().includes(q));
+  return `<div class="top"><h1>Projects</h1><span class="mut small">One folder per job address — all proposals & revisions, jobs, invoices and files together</span></div>
+  <div class="filters"><input placeholder="Search address or client…" value="${esc(UI.projQ||'')}" oninput="UI.projQ=this.value;clearTimeout(window._pq);window._pq=setTimeout(()=>{render();const i=document.querySelector('.filters input');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}},250)"></div>
+  <div class="card" style="padding:0;overflow-x:auto">${L.length?`<table><tr><th>Job address</th><th>Client</th><th>Proposals</th><th>Jobs</th><th>Invoices</th><th>Last activity</th></tr>${L.map(p=>`<tr class="click" onclick="projOpen('${p.key}')"><td><b>📁 ${esc(p.addr)}</b></td><td>${esc(custName(p.cust))}</td><td>${p.props.length}</td><td>${p.jobs.length}</td><td>${p.invs.length}</td><td>${fdate(p.last)}</td></tr>`).join('')}</table>`:'<div class="empty">No projects yet</div>'}</div>`}
+async function projOpen(key){const p=projAll().find(x=>x.key===key);if(!p)return;
+  const money=n=>'$'+(+n||0).toLocaleString('en-US',{maximumFractionDigits:2});
+  const val=e=>{try{const o=e.options[e.selected??0]||e.options[0];return e.pro?proCalc(e,o).price:(o.items||[]).reduce((a,i)=>a+i.qty*i.price,0)}catch(_){return 0}};
+  // a project = one proposal number with all its revisions (R-26-327-01, -02, -03 …); jobs/invoices hang off the proposal they came from
+  const G={};p.props.forEach(e=>{const b=String(e.number||'').replace(/-\d+$/,'')||e.id;(G[b]=G[b]||{base:b,revs:[]}).revs.push(e)});
+  const used=new Set();const groups=Object.values(G).map(g=>{g.revs.sort((a,b)=>(b.number||'').localeCompare(a.number||''));g.top=g.revs[0];const ids=new Set(g.revs.map(e=>e.id));
+    g.jobs=p.jobs.filter(j=>ids.has(j.estimateId)||g.revs.some(e=>e.jobId===j.id));g.jobs.forEach(j=>used.add(j.id));
+    g.invs=p.invs.filter(i=>g.jobs.some(j=>j.id===i.jobId));g.invs.forEach(i=>used.add(i.id));return g}).sort((a,b)=>(b.top.date||'').localeCompare(a.top.date||''));
+  const oj=p.jobs.filter(j=>!used.has(j.id)),oi=p.invs.filter(i=>!used.has(i.id));
+  const jRow=j=>`<tr class="click" onclick="closeM();openJob('${j.id}')"><td>🔧 <b>${esc(j.number)}</b> ${esc(j.type||'')}</td><td>${fdate(j.date)}</td><td><span class="badge">${esc(j.status)}</span></td><td></td></tr>`;
+  const iRow=i=>`<tr class="click" onclick="closeM();openInv('${i.id}')"><td>💵 <b>${esc(i.number)}</b></td><td>${fdate(i.date)}</td><td><span class="badge">${esc(invStatus(i))}</span></td><td class="r">${money(invBal(i))} due</td></tr>`;
+  const fk=b=>key+'/'+String(b).replace(/[^\w-]/g,'_');
+  modal(`<h2>📁 ${esc(p.addr)} <button class="sm" onclick="closeM()">✕</button></h2><div class="mut" style="margin:-6px 0 12px">${esc(custName(p.cust))} · ${groups.length} project${groups.length===1?'':'s'} at this address</div>
+  ${groups.map(g=>`<div class="card" style="margin-bottom:12px"><h3 style="margin:0 0 6px">${esc(g.top.title||g.base)} <span class="mut small" style="font-weight:400">· ${esc(g.base)}</span> <span class="badge">${esc(g.top.status)}</span></h3>
+    <table>${g.revs.map((e,n)=>`<tr class="click" onclick="closeM();openEst('${e.id}')"><td>📝 <b>${esc(e.number)}</b>${n===0?' <span class="mut small">latest</span>':''}</td><td>${fdate(e.date)}</td><td><span class="badge">${esc(e.status)}</span></td><td class="r">${money(val(e))}</td></tr>`).join('')}${g.jobs.map(jRow).join('')}${g.invs.map(iRow).join('')}</table>
+    <div style="margin-top:8px"><b class="small">Files</b> <span class="mut small">— submittals, quotes, drawings for this project</span> <label class="btn sm" style="margin-left:6px;cursor:pointer">⬆ Add<input type="file" multiple style="display:none" onchange="projUpload('${fk(g.base)}',this.files)"></label><div class="projFiles small mut" data-k="${fk(g.base)}">Loading…</div></div></div>`).join('')}
+  ${oj.length||oi.length?`<div class="card"><h3 style="margin:0 0 6px">Other work at this address</h3><table>${oj.map(jRow).join('')}${oi.map(iRow).join('')}</table></div>`:''}
+  <div class="card"><b class="small">Site files</b> <span class="mut small">— general for this address (photos, drawings of the building)</span> <label class="btn sm" style="margin-left:6px;cursor:pointer">⬆ Add<input type="file" multiple style="display:none" onchange="projUpload('${key}/_site',this.files)"></label><div class="projFiles small mut" data-k="${key}/_site">Loading…</div></div>`);
+  document.querySelectorAll('.projFiles').forEach(d=>projFilesDraw(d.dataset.k))}
+async function projFilesDraw(key){const box=document.querySelector(`.projFiles[data-k="${key}"]`);if(!box||!sb)return;const{data,error}=await sb.storage.from('estimate-files').list('projects/'+key,{limit:200,sortBy:{column:'created_at',order:'desc'}});
+  if(error){box.textContent=error.message;return}const F=(data||[]).filter(x=>x.name&&x.id);if(!F.length){box.innerHTML='No files yet';return}
+  box.innerHTML=`<table>${F.map(x=>`<tr><td class="click" onclick="projView('${key}','${encodeURIComponent(x.name)}')">📄 <b>${esc(x.name.replace(/^\d{13}-/,''))}</b></td><td>${fdate((x.created_at||'').slice(0,10))}</td><td class="r"><button class="sm" onclick="projView('${key}','${encodeURIComponent(x.name)}')">View</button> <button class="sm" onclick="projDel('${key}','${encodeURIComponent(x.name)}')">Delete</button></td></tr>`).join('')}</table>`}
+async function projUpload(key,files){for(const f of files){const nm=Date.now()+'-'+f.name.replace(/[^\w.\- ()]+/g,'_');const{error}=await sb.storage.from('estimate-files').upload(`projects/${key}/${nm}`,f,{contentType:f.type||'application/octet-stream'});if(error){toast('Upload failed: '+error.message);return}}toast('Added');projFilesDraw(key)}
+async function projDel(key,n){n=decodeURIComponent(n);if(!confirm('Delete '+n.replace(/^\d{13}-/,'')+'?'))return;const{error}=await sb.storage.from('estimate-files').remove([`projects/${key}/${n}`]);if(error)toast(error.message);projFilesDraw(key)}
+async function projView(key,n){n=decodeURIComponent(n);const{data,error}=await sb.storage.from('estimate-files').download(`projects/${key}/${n}`);if(error){toast(error.message);return}
+  const m=$('#modal2');m.style.maxWidth='1000px';m.innerHTML=`<h2>${esc(n.replace(/^\d{13}-/,''))} <button class="sm" onclick="closeM2()">✕</button></h2><div id="pf_box" style="height:78vh;background:#525659;border-radius:8px;display:flex;align-items:center;justify-content:center"></div>`;$('#ov2').classList.add('show');
+  const b=el('pf_box');if(/\.pdf$/i.test(n)||data.type==='application/pdf'){await showPdf(new Blob([data],{type:'application/pdf'}),b)}else if(/^image\//.test(data.type)||/\.(jpe?g|png|webp|gif|heic)$/i.test(n)){b.innerHTML=`<img src="${URL.createObjectURL(data)}" style="max-width:100%;max-height:100%">`}else{b.innerHTML=`<a class="btn" href="${URL.createObjectURL(data)}" download="${esc(n.replace(/^\d{13}-/,''))}">Download file</a>`}}
 function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
   // month view: each month shows only the proposals dated that month (pick "All months" to see everything)
   const mos=[...new Set([t.slice(0,7),...S.estimates.map(e=>(e.date||'').slice(0,7)).filter(Boolean)])].sort().reverse();
