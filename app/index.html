@@ -2353,6 +2353,7 @@ async function proPreview(){proSync();syncEst();proFinish(edit.obj);const e=edit
 /* ===== 📁 Projects: one folder per job address — every proposal & revision, job, invoice and file (submittals, quotes, drawings) for that address ===== */
 const projKey=a=>{let t=String(a||'').split(/\n|,/)[0].toLowerCase().replace(/[.#]/g,' ');
   t=t.replace(/\b(street)\b/g,'st').replace(/\b(avenue)\b/g,'ave').replace(/\b(road)\b/g,'rd').replace(/\b(boulevard)\b/g,'blvd').replace(/\b(place)\b/g,'pl').replace(/\b(drive)\b/g,'dr').replace(/\b(lane)\b/g,'ln').replace(/\b(\d+)(st|nd|rd|th)\b/g,'$1');
+  const m=/^\s*(\d+[a-z]?\s+.*?\b(st|ave|rd|blvd|pl|dr|ln|way|ct|pkwy|hwy|pike|tpke|ter|cir|sq|plaza|campus)\b)/.exec(t);if(m)t=m[1];
   return t.replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')};
 function projAll(){const P={};const add=(addr,kind,o,cid,d)=>{const k=projKey(addr);if(!k||k.length<3)return;const p=P[k]=P[k]||{key:k,addr:'',cust:null,props:[],jobs:[],invs:[],last:''};
   if(String(addr).length>p.addr.length)p.addr=String(addr).replace(/\s*\n\s*/g,', ');if(cid)p.cust=cid;p[kind].push(o);if((d||'')>p.last)p.last=d||''};
