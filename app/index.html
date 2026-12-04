@@ -1316,7 +1316,7 @@ function vCalls(){
    </div>
    <div class="mfoot"><button class="pri" onclick="bookCall('Booked')">Book Job</button><button onclick="bookCall('Quote')">Estimate Visit</button><button onclick="bookCall('Callback')">Needs Callback</button><button onclick="bookCall('Info')">Log Only</button></div>
   </div>
-  <div class="card"><h3>Calls — last 7 days</h3>${log.length?`<table>${log.map(c=>`<tr class="${c.jobId?'click':''}" ${c.jobId?`onclick="openJob('${c.jobId}')"`:''}><td class="nowrap small">${fdt(c.at)}</td><td><b>${esc(c.customerId?custName(c.customerId):c.name||'Unknown')}</b><div class="mut small">${esc(c.reason||'')}</div></td><td class="r">${badge(c.outcome)}</td></tr>`).join('')}</table>`:'<div class="empty">No calls logged</div>'}</div></div>`;
+  <div class="card"><h3>Calls — last 7 days</h3>${log.length?`<table>${log.map(c=>`<tr class="${c.jobId?'click':''}" ${c.jobId?`onclick="openJob('${c.jobId}')"`:''}><td class="nowrap small">${fdt(c.at)}</td><td><b>${esc(c.customerId?custName(c.customerId):c.name||'Unknown')}</b><div class="mut small">${esc(c.reason||'')}${c.source==='phone'&&c.from?' · '+esc(c.from):''}${c.seconds?' · '+Math.round(c.seconds/60)+' min':''}</div>${c.transcript?`<div class="small" style="margin-top:4px;padding:6px 8px;background:var(--bg2,#f5f5f5);border-radius:6px">🗣 ${esc(c.transcript)}</div>`:''}${c.recording?`<audio controls preload="none" src="${esc(c.recording)}" style="height:30px;margin-top:4px;max-width:100%" onclick="event.stopPropagation()"></audio>`:''}</td><td class="r">${badge(c.outcome)}</td></tr>`).join('')}</table>`:'<div class="empty">No calls logged</div>'}</div></div>`;
 }
 async function bookCall(outcome){
   const cid=UI.callCust;const reason=v('c_reason');
