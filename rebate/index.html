@@ -352,6 +352,7 @@ const RATE=[['seer2','SEER2'],['eer2','EER2'],['ieer','IEER'],['hspf2','HSPF2'],
 async function pdfjsLib_(){if(window.pdfjsLib)return pdfjsLib;await new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';sc.onload=ok;sc.onerror=bad;document.head.appendChild(sc)});
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';return pdfjsLib}
 const pkgKey=m=>String(m||'').split(/[\s(]/)[0].replace(/[^A-Z0-9]/gi,'').toUpperCase();
+const pkgTagRe=t=>{const m=/^([A-Z]+)[\s\-_#]*0*(\d+)([A-Z]?)$/i.exec(String(t||'').trim());return m?new RegExp('(^|[^A-Z0-9])'+m[1]+'[\\s\\-_#]*0*'+m[2]+m[3]+'(?![0-9])','i'):null};
 const pkgNorm=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
 const pkgOldName=n=>String(n||'').replace(/\.pdf$/i,'').replace(/^Submittal-\d+-/i,'').replace(/^York_old\s*/i,'').replace(/\s*-\s*Submittal Report.*$/i,'').replace(/\s*\(\d+\)$/,'').replace(/_/g,',').trim();
 async function subPackage(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)return;const old=btn.textContent;btn.disabled=true;btn.textContent='📦 Reading documents…';
@@ -359,29 +360,38 @@ async function subPackage(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)retu
     units.forEach(u=>{const it=itemOf(oid,u.id);if(!it||!(it.model||'').trim())return;const qn=itQty(it,u);if(!qn)return;rows.push({tag:u.tag||u.equipment_type||'Unit',it,q:qn})});
     if(!rows.length)throw new Error('No units with a model in this option');
     const docs=[];const byP={};rows.forEach(r=>[['sub',r.it.submittal],['ahri',r.it.ahri]].forEach(([k,d])=>{const p=d&&(d.path||d);if(!p||typeof p!=='string')return;
-      const nm=d.name||p.split('/').pop(),dk=k+':'+nm.toLowerCase().replace(/\s*\(\d+\)(?=\.pdf$|$)/,'');const key=byP[p]?p:(Object.values(byP).find(x=>x.dk===dk)||{}).p||p;if(!byP[key]){byP[key]={p,name:nm,kind:k,dk,keys:new Set()};docs.push(byP[key])}byP[key].keys.add(pkgKey(r.it.model).slice(0,7))}));
+      const nm=d.name||p.split('/').pop(),dk=k+':'+nm.toLowerCase().replace(/\s*\(\d+\)(?=\.pdf$|$)/,'');const key=byP[p]?p:(Object.values(byP).find(x=>x.dk===dk)||{}).p||p;if(!byP[key]){byP[key]={p,name:nm,kind:k,dk,keys:new Set(),tags:new Set()};docs.push(byP[key])}byP[key].keys.add(pkgKey(r.it.model).slice(0,7));byP[key].tags.add(r.tag)}));
+    // what else lives in the same document (other options' models, this option's other units) → those pages / rows get left out
+    const allTags=rows.map(r=>r.tag);docs.forEach(d=>{const ok=new Set(),ot=new Set();(P.items||[]).forEach(i=>{[['sub',i.submittal],['ahri',i.ahri]].forEach(([k,x])=>{const nm=x&&(x.name||String(x.path||x).split('/').pop());if(!nm||k!==d.kind)return;if(k+':'+String(nm).toLowerCase().replace(/\s*\(\d+\)(?=\.pdf$|$)/,'')!==d.dk)return;const kk=pkgKey(i.model).slice(0,7);if(kk&&!d.keys.has(kk))ok.add(kk)})});
+      allTags.forEach(t=>{if(!d.tags.has(t))ot.add(t)});d.oKeys=[...ok];d.oTags=[...ot];d.tRe=[...d.tags].map(pkgTagRe).filter(Boolean);d.oRe=d.oTags.map(pkgTagRe).filter(Boolean)});
+    const lineMine=(d,raw,nrm)=>[...d.keys].some(k=>k&&nrm.includes(k))||d.tRe.some(r=>r.test(raw)),lineOther=(d,raw,nrm)=>d.oKeys.some(k=>nrm.includes(k))||d.oRe.some(r=>r.test(raw));
     const here=pkgNorm(P.p.site||'')+pkgNorm(P.p.title||'');const hide=new Set();
     for(const [n,d] of docs.entries()){btn.textContent=`📦 Reading ${n+1}/${docs.length}…`;const{data,error}=await sb.storage.from('rebate-files').download(d.p);if(error){d.err=error.message;continue}
       d.buf=await data.arrayBuffer();if(docs.some(x=>x!==d&&x.buf&&x.buf.byteLength===d.buf.byteLength&&x.kind===d.kind&&!x.dup)){d.dup=true;continue}try{const pdf=await pj.getDocument({data:d.buf.slice(0)}).promise;d.pages=[];
-        for(let k=1;k<=pdf.numPages;k++){const pg=await pdf.getPage(k);const tc=await pg.getTextContent();const txt=pkgNorm(tc.items.map(x=>x.str).join(' '));
+        for(let k=1;k<=pdf.numPages;k++){const pg=await pdf.getPage(k);const tc=await pg.getTextContent();const raw=tc.items.map(x=>x.str).join(' ').toUpperCase(),txt=pkgNorm(raw);
           const vp=pg.getViewport({scale:.22});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
           const px=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let ink=0;for(let q=0;q<px.length;q+=16)if(px[q]<200||px[q+1]<200||px[q+2]<200)ink++;const blank=ink<px.length/16*0.004;
-          const hit=!blank&&(d.kind==='ahri'||[...d.keys].some(k7=>k7&&txt.includes(k7)));d.pages.push({k,img:c.toDataURL('image/jpeg',.6),on:hit,blank,items:tc.items})}
-        if(!d.pages.some(x=>x.on))d.pages.forEach(x=>x.on=!x.blank);const on=pkgOldName(d.name);if(on&&!here.includes(pkgNorm(on))&&!/^\d+$/.test(on)&&on.length>3)hide.add(on)}catch(e){d.err='not a readable PDF'}}
+          const mine=lineMine(d,raw,txt),other=lineOther(d,raw,txt);const hit=!blank&&(mine||(d.kind==='ahri'&&!other));
+          // rows on this page that belong to units not in this option (other tags / other models) → covered when built
+          const L={};tc.items.forEach(it=>{if(!String(it.str).trim())return;const yk=Math.round(it.transform[5]/3);(L[yk]=L[yk]||[]).push(it)});const cut=[];
+          if(mine&&other)Object.values(L).forEach(ln=>{const r=ln.map(x=>x.str).join(' ').toUpperCase(),n=pkgNorm(r);if(lineOther(d,r,n)&&!lineMine(d,r,n))cut.push(ln)});
+          d.pages.push({k,img:c.toDataURL('image/jpeg',.6),on:hit,blank,items:tc.items,cut,onlyOther:other&&!mine})}
+        if(!d.pages.some(x=>x.on))d.pages.forEach(x=>x.on=!x.blank&&!x.onlyOther);const on=pkgOldName(d.name);if(on&&!here.includes(pkgNorm(on))&&!/^\d+$/.test(on)&&on.length>3)hide.add(on)}catch(e){d.err='not a readable PDF'}}
     btn.disabled=false;btn.textContent=old;
     const m=modal(`<h2 style="margin-top:0">📦 Submittal package — ${esc(o.name)}</h2>
-      <div class="small mut">Pages showing your models are already checked. Click a page to add or remove it.</div>
+      <div class="small mut">Only the pages for the units in this option are checked — pages for other units are left out, and on shared pages (unit lists, schedules) the other units' rows are cut out. Click a page to add or remove it.</div>
+      <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="pk_cut" checked> Cut out rows for units that aren't in this option</label>
       <div class="row" style="gap:10px;margin:10px 0;flex-wrap:wrap;align-items:flex-start"><label class="small" style="flex:1;min-width:260px">Hide these old job names / addresses — any line on the page that contains them is covered (one per line)<textarea id="pk_hide" style="min-height:64px">${esc([...hide].join('\n'))}</textarea></label>
       <label class="small" style="flex:1;min-width:220px">Show this job instead<input id="pk_rep" value="${esc(P.p.site||P.p.title||'')}"></label></div>
-      <div id="pk_docs" style="max-height:58vh;overflow:auto">${docs.map((d,di)=>d.dup?'':`<div style="margin-bottom:12px"><b>${d.kind==='ahri'?'🏷 AHRI':'📄'} ${esc(d.name)}</b> <span class="small">for ${esc([...d.keys].join(', '))}</span> <span class="mut small">${d.err?'— '+esc(d.err):`${d.pages.filter(x=>x.on).length}/${d.pages.length} pages`}</span>
+      <div id="pk_docs" style="max-height:58vh;overflow:auto">${docs.map((d,di)=>d.dup?'':`<div style="margin-bottom:12px"><b>${d.kind==='ahri'?'🏷 AHRI':'📄'} ${esc(d.name)}</b> <span class="small">for ${esc([...d.tags].join(', '))} (${esc([...d.keys].join(', '))})</span>${(d.pages||[]).some(p=>p.cut&&p.cut.length)?` <span class="small" style="color:#b7791f">✂ rows for other units are cut out</span>`:''} <span class="mut small">${d.err?'— '+esc(d.err):`${d.pages.filter(x=>x.on).length}/${d.pages.length} pages`}</span>
         <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${(d.pages||[]).map((p,pi)=>`<img src="${p.img}" data-pk="${di}:${pi}" title="Page ${p.k}${p.blank?' (blank)':''}" style="width:96px;border:3px solid ${p.on?'#1f9d55':'#ddd'};border-radius:4px;cursor:pointer;opacity:${p.on?1:.45}">`).join('')}</div></div>`).join('')}</div>
       <div class="row" style="margin-top:10px"><span class="sp"></span><button class="sm" id="pk_x">Cancel</button> <button class="pri" id="pk_go">Build package</button></div>`);
     m.querySelectorAll('[data-pk]').forEach(im=>im.onclick=()=>{const[a,b]=im.dataset.pk.split(':').map(Number);const p=docs[a].pages[b];p.on=!p.on;im.style.borderColor=p.on?'#1f9d55':'#ddd';im.style.opacity=p.on?1:.45});
     m.querySelector('#pk_x').onclick=()=>m.remove();
     m.querySelector('#pk_go').onclick=async()=>{const go=m.querySelector('#pk_go');go.disabled=true;go.textContent='Building…';
-      try{await subPackageBuild(o,rows,docs,m.querySelector('#pk_hide').value.split('\n').map(x=>x.trim()).filter(x=>x.length>2),m.querySelector('#pk_rep').value.trim());m.remove()}catch(e){toast('Package failed: '+e.message);go.disabled=false;go.textContent='Build package'}}
+      try{await subPackageBuild(o,rows,docs,m.querySelector('#pk_hide').value.split('\n').map(x=>x.trim()).filter(x=>x.length>2),m.querySelector('#pk_rep').value.trim(),m.querySelector('#pk_cut').checked);m.remove()}catch(e){toast('Package failed: '+e.message);go.disabled=false;go.textContent='Build package'}}
   }catch(e){toast('Package failed: '+e.message);btn.disabled=false;btn.textContent=old}}
-async function subPackageBuild(o,rows,docs,hides,rep){const L=window.PDFLib||await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
+async function subPackageBuild(o,rows,docs,hides,rep,cutRows){const L=window.PDFLib||await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
   const doc=await L.PDFDocument.create();const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold);
   const W=612,H=792;let pg=doc.addPage([W,H]),y=H-60;const clean=s=>String(s||'').replace(/[^\x20-\x7E]/g,'-');const t=(x,yy,s,sz=10,f=F)=>pg.drawText(clean(s),{x,y:yy,size:sz,font:f});
   const fit=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'.':s};
@@ -390,16 +400,18 @@ async function subPackageBuild(o,rows,docs,hides,rep){const L=window.PDFLib||awa
   t(50,y,'UNIT SCHEDULE',12,B);y-=16;const head=()=>{t(50,y,'Tag',9,B);t(130,y,'Make',9,B);t(195,y,'Model',9,B);t(420,y,'Qty',9,B);t(450,y,'AHRI #',9,B);y-=4;pg.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.5});y-=12};head();
   rows.forEach(r=>{if(y<70){pg=doc.addPage([W,H]);y=H-60;head()}t(50,y,fit(r.tag,14),9);t(130,y,fit(r.it.make,11),9);t(195,y,fit(r.it.model,42),9);t(420,y,String(r.q),9);t(450,y,fit(r.it.ahri_no,20),9);y-=14});
   const H_=hides.map(h=>h.toUpperCase());const hit=s=>{const u=String(s||'').toUpperCase().trim();if(u.length<3)return false;return H_.some(h=>u.includes(h)||(h.includes(u)&&u.length>=Math.min(8,h.length)))};
-  let n=0,covered=0;for(const d of docs){if(d.dup||!d.buf||!d.pages)continue;const sel=d.pages.filter(x=>x.on);if(!sel.length)continue;
+  let n=0,covered=0,cutN=0;for(const d of docs){if(d.dup||!d.buf||!d.pages)continue;const sel=d.pages.filter(x=>x.on);if(!sel.length)continue;
     const src=await L.PDFDocument.load(d.buf,{ignoreEncryption:true});const cp=await doc.copyPages(src,sel.map(x=>x.k-1));
-    cp.forEach((p,ix)=>{doc.addPage(p);n++;let first=true;(sel[ix].items||[]).forEach(it=>{if(!hit(it.str))return;const tr=it.transform,sz=Math.max(6,Math.hypot(tr[2],tr[3])||it.height||9),w=Math.max(it.width||0,sz*String(it.str).length*.5);
+    cp.forEach((p,ix)=>{doc.addPage(p);n++;let first=true;
+      if(cutRows)(sel[ix].cut||[]).forEach(ln=>{let x0=1e9,x1=0,y0=1e9,hh=0;ln.forEach(it=>{const tr=it.transform,sz=Math.max(6,Math.hypot(tr[2],tr[3])||it.height||9);x0=Math.min(x0,tr[4]);x1=Math.max(x1,tr[4]+Math.max(it.width||0,sz*String(it.str).length*.45));y0=Math.min(y0,tr[5]);hh=Math.max(hh,sz)});
+        if(hh>30)return;p.drawRectangle({x:x0-2,y:y0-hh*.3,width:x1-x0+4,height:hh*1.3,color:L.rgb(1,1,1)});cutN++});(sel[ix].items||[]).forEach(it=>{if(!hit(it.str))return;const tr=it.transform,sz=Math.max(6,Math.hypot(tr[2],tr[3])||it.height||9),w=Math.max(it.width||0,sz*String(it.str).length*.5);
       if(sz>30||w>p.getWidth()*.8)return;p.drawRectangle({x:tr[4]-1,y:tr[5]-sz*.25,width:w+2,height:sz*1.2,color:L.rgb(1,1,1)});covered++;
       if(first&&rep){first=false;let fs=Math.min(sz,10);while(fs>5&&F.widthOfTextAtSize(clean(rep),fs)>Math.max(w,160))fs-=.5;p.drawText(clean(rep),{x:tr[4],y:tr[5],size:fs,font:F})}})})}
   const bytes=await doc.save();const blob=new Blob([bytes],{type:'application/pdf'});const nm=`Submittal Package - ${(P.p.title||'Project').replace(/[^\w\- ]+/g,' ').trim()} - ${o.name.replace(/[^\w\- ]+/g,' ').trim()}.pdf`;
   const path=`${P.p.id}/files/package/${Date.now()}-${nm}`;const up=await sb.storage.from('rebate-files').upload(path,blob,{contentType:'application/pdf'});
   if(!up.error){try{await sb.from('rebate_files').insert({rebate_id:P.p.id,name:nm,path,mime:'application/pdf',size:blob.size,kind:'submittal',source:'package'})}catch(_){}}
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();a.remove();
-  toast(`📦 Package ready — cover + ${n} pages${covered?`, old job name covered in ${covered} place${covered===1?'':'s'}`:''}${up.error?' — not saved to files: '+up.error.message:' — saved to this project\'s files'}`)}
+  toast(`📦 Package ready — cover + ${n} pages${cutN?`, ${cutN} row${cutN===1?'':'s'} for other units cut out`:''}${covered?`, old job name covered in ${covered} place${covered===1?'':'s'}`:''}${up.error?' — not saved to files: '+up.error.message:' — saved to this project\'s files'}`)}
 function itemOf(oid,uid){return (P.items||[]).find(i=>i.option_id===oid&&i.unit_id===uid)}
 const itQty=(it,u)=>it&&it.qty!=null&&it.qty!==''?+it.qty:(+u.qty||1);
 function optCheck(o){const req=P.p.requirements||{},out={missing:[],low:[],nodocs:[],total:0,covered:0};
