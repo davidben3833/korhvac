@@ -2427,12 +2427,13 @@ function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=ne
 function estBill(e){if(!e||!e.jobId)return null;const invs=S.invoices.filter(i=>i.jobId===e.jobId&&i.status!=='Void');const contract=estValue(e);
   const billed=invs.reduce((a,i)=>a+invTotal(i),0),paid=invs.reduce((a,i)=>a+(i.payments||[]).reduce((x,p)=>x+(+p.amount||0),0),0);return{invs,contract,billed,paid}}
 // "Approved / Invoiced 50%" etc. — shown next to the proposal status
+function jobTag(e){const j=e.jobId&&byId('jobs',e.jobId);if(!j)return'';const done=j.status==='Completed';return ` <span class="badge" style="background:${done?'#1f9d551a':'#8881'};color:${done?'#1f9d55':'#555'}">${done?'✓ Job done':j.status==='Unscheduled'?'Job not scheduled':'Job '+esc(j.status)}</span>`}
 function estBillTag(e){if(e.status!=='Approved')return'';const b=estBill(e);
-  if(!b||!b.invs.length)return' <span class="badge" style="background:#fff4e0;color:#b26a00">/ Not invoiced</span>';
+  if(!b||!b.invs.length)return' <span class="badge" style="background:#fff4e0;color:#b26a00">/ Not invoiced</span>'+jobTag(e);
   const sent=b.invs.filter(i=>i.status!=='Draft');const full=b.billed>=b.contract-0.01,pd=b.paid>=b.contract-0.01;
   const pct=b.contract>0?Math.round(b.billed/b.contract*100):0;
   const r=pd?['/ Paid','#1f9d55']:!sent.length?['/ Draft invoice','#b26a00']:full?['/ Invoiced'+(b.paid>0?' · part paid':''),'#1a73e8']:['/ Invoiced '+pct+'%','#1a73e8'];
-  return ` <span class="badge" title="${esc(b.invs.map(i=>i.number+' '+i.status).join(', '))}" style="background:${r[1]}1a;color:${r[1]}">${r[0]}</span>`}
+  return ` <span class="badge" title="${esc(b.invs.map(i=>i.number+' '+i.status).join(', '))}" style="background:${r[1]}1a;color:${r[1]}">${r[0]}</span>`+jobTag(e)}
 // "own proposals only" roles (perm own_only, e.g. Sales PM): lists show only the proposals they created
 const ownOnly=()=>!!sb&&!isAdmin()&&((me&&me.perms)||[]).includes('own_only');
 const myEsts=()=>ownOnly()?S.estimates.filter(e=>(e.createdBy&&e.createdBy===me.id)||(!e.createdBy&&e.createdByName&&e.createdByName===me.name)):S.estimates;
