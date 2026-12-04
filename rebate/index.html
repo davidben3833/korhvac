@@ -154,7 +154,8 @@ async function boot(){
 const isAdm=()=>ME&&(ME.base==='Admin'||(ME.perms||[]).includes('*'));
 async function loadAll(){
   [D.projects,D.suppliers,D.customers]=await Promise.all([
-    q(sb.from('rebates').select('*').order('created_at',{ascending:false})),
+    // 'own_only' role (e.g. a surveyor): only the projects they're the surveyor on
+    (canP('own_only')&&!isAdm()?q(sb.from('rebates').select('*').eq('surveyor_id',ME.id).order('created_at',{ascending:false})):q(sb.from('rebates').select('*').order('created_at',{ascending:false}))),
     q(sb.from('suppliers').select('*').order('company')),
     q(sb.from('customers').select('id,name,company,address').order('name'))]);
 }
