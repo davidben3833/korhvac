@@ -1558,13 +1558,27 @@ function drawJob(){
    <button class="sm" onclick="notifyJob('confirm')">✉️ Appointment confirmation</button><button class="sm" onclick="notifyJob('ontheway')">✉️ Tech on the way</button><button class="sm" onclick="notifyJob('done')">✉️ Work completed</button><button class="sm" onclick="notifyJob('sms')">💬 Text message</button></div>`:''}
   <div class="mfoot">${!isNew?`<button class="danger" onclick="delRec('jobs','${j.id}')">Delete</button>`:''}<span class="sp"></span>
   ${!isNew?`<button onclick="jobDoneEmail()" title="Emails the customer that the work is finished — only when you click">✉️ Send “work completed”</button>`:''}
-  ${inv?`<button onclick="closeM();openInv('${inv.id}')">View invoice ${esc(inv.number)}</button>`:(!isNew?`<button onclick="jobToInv()">Create Invoice</button>`:'')}
+  ${!isNew&&(j.estimateId||(j.contract!=null&&j.contract!==''))?`<button class="pri" onclick="billNext('${j.id}')">💵 Invoice this job</button>`:(inv?`<button onclick="closeM();openInv('${inv.id}')">View invoice ${esc(inv.number)}</button>`:(!isNew?`<button onclick="jobToInv()">Create Invoice</button>`:''))}
   <button onclick="closeM()">Cancel</button><button class="pri" onclick="saveJob()">Save Job</button></div>`);
   applyLabor(j);itemsEditor('items',j.items,()=>0,{labor:j});
 }
 function syncJob(){if(!$('#ov').classList.contains('show')||!document.getElementById('f_duration'))return;grab(edit.obj,['customerId','site','equipmentId','type','priority','status','techId','date','time','duration','description','po','notes'])}
 function finishJob(j){j.items=(j.items||[]).filter(i=>i.desc||+i.price);if(j.date&&j.status==='Unscheduled')j.status='Scheduled';if(j.status==='Completed'&&!j.completedAt)j.completedAt=today();return j}
 async function saveJob(){if(deny('jobs'))return;syncJob();const j=finishJob(edit.obj);{const cur=byId('jobs',j.id);if(cur){j.trips=cur.trips||[];j.timeLog=cur.timeLog||j.timeLog}}if(!j.customerId){toast('Pick a customer');return}const rq=j.fromRequest;delete j.fromRequest;try{await save('jobs',j);closeM();toast('Job '+j.number+' saved');if(rq){const r=byId('requests',rq);if(r)await save('requests',{...r,status:'Scheduled',jobId:j.id})}}catch(e){}}
+async function billNext(jobId){const{data:b,error}=await sb.rpc('job_billing',{p_job:jobId});if(error){toast(sbErr(error));return}
+  const f=n=>'$'+(+n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+  const invs=S.invoices.filter(i=>i.jobId===jobId).sort((x,y)=>String(x.number).localeCompare(String(y.number)));
+  $('#modal2').innerHTML=`<h2>Invoice this job<button class="sm" onclick="closeM2()">✕</button></h2>
+  <div class="grid3" style="margin-bottom:10px"><div class="card"><div class="mut small">Contract</div><b>${f(b.contract)}</b></div><div class="card"><div class="mut small">Billed so far</div><b>${f(b.billed)}</b></div><div class="card"><div class="mut small">Left to bill</div><b>${f(b.remaining)}</b></div></div>
+  ${invs.length?`<div class="small" style="margin-bottom:10px">${invs.map(i=>`<a href="#" onclick="event.preventDefault();closeM2();closeM();openInv('${i.id}')">${esc(i.number)}</a> · ${esc(i.status||'')} · ${f(invTotal(i))}`).join('<br>')}</div>`:''}
+  ${+b.remaining>0?`<button class="pri" style="width:100%;margin-bottom:8px" onclick="billDo('${jobId}','auto')">${b.next==='deposit'?`Bill deposit ${b.depositPct}% — ${f(b.nextAmount)}`:`Bill final balance — ${f(b.nextAmount)}`}</button>
+  <div style="display:flex;gap:6px;align-items:center"><span class="small">Progress bill:</span><input id="bn_pct" type="number" placeholder="%" style="width:70px"><span class="small">or $</span><input id="bn_amt" type="number" placeholder="amount" style="width:120px"><button onclick="billDo('${jobId}','progress')">Create</button></div>`:'<div class="empty">This job is fully billed.</div>'}
+  <p class="mut small" style="margin-top:10px">Invoices are created as drafts (numbered ${esc((invs[0]&&String(invs[0].number).replace(/-\\d{2}$/,''))||'INV-xxxx')}-01, -02…). Review, then send.</p>`;
+  $('#ov2').classList.add('show')}
+async function billDo(jobId,mode){const pct=+((document.getElementById('bn_pct')||{}).value||0)||null,amt=+((document.getElementById('bn_amt')||{}).value||0)||null;
+  if(mode==='progress'&&!pct&&!amt){toast('Enter a percent or an amount');return}
+  const{data,error}=await sb.rpc('job_bill_next',{p_job:jobId,p_mode:mode,p_amount:amt,p_pct:pct});if(error){toast(sbErr(error));return}
+  toast(`Draft ${data.number} created — ${data.kind}`);closeM2();const{data:row}=await sb.from('invoices').select('*').eq('id',data.id).maybeSingle();if(row){const o=fromRow('invoices',row),k=S.invoices.findIndex(x=>x.id===o.id);if(k>=0)S.invoices[k]=o;else S.invoices.push(o)}closeM();if(row)openInv(data.id);else render()}
 async function jobToInv(){syncJob();const j=finishJob(edit.obj);if(!j.customerId){toast('Pick a customer');return}applyLabor(j);
   fillPrices(j.items);const miss=j.items.filter(i=>i.needsPrice&&!(+i.price));if(miss.length){drawJob();toast(miss.length+' part(s) still need a price — type it in, or set it in the Pricebook');return}
   const inv={id:uid(),number:nextNum('invoices','INV-',5001),customerId:j.customerId,jobId:j.id,jobNumber:j.number,site:j.site,po:j.po,items:JSON.parse(JSON.stringify(j.items)),taxRate:company().taxRate||'0',taxMode:isInstallType(j.type)?'capital':'taxable',status:'Open',date:today(),due:addDays(today(),+(company().terms||30)),notes:j.description||'',payments:[]};
@@ -2408,7 +2422,17 @@ function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=ne
   <div class="filters"><select onchange="UI.estMo=this.value;render()"><option value="recent" ${UI.estMo==='recent'?'selected':''}>Last 30 days</option><option value="old" ${UI.estMo==='old'?'selected':''}>Older than 30 days</option>${mos.map(m=>`<option value="${m}" ${UI.estMo===m?'selected':''}>${moName(m)}</option>`).join('')}<option value="All" ${UI.estMo==='All'?'selected':''}>All months</option></select><select onchange="UI.estSt=this.value;render()">${opts(['All','Draft','Sent','Approved','Declined'],UI.estSt)}</select></div>
   ${mcRows}
   <div class="card" style="padding:0;overflow-x:auto">${list.length?`<table><tr><th>Proposal #</th><th>Customer</th><th>Title</th><th>Options</th><th>Date</th><th>Follow-up</th><th>Status</th><th class="r">Value</th></tr>
-  ${list.map(e=>`<tr class="click" onclick="openEst('${e.id}')"><td><b>${esc(e.number)}</b>${e.byTech?` <span class="badge" title="Requested by ${esc(e.techName||'tech')}">🛠️ Tech</span>`:''}</td><td>${esc(custName(e.customerId))}</td><td>${esc(e.title)}</td><td>${(e.options||[]).length}</td><td>${fdate(e.date)}</td><td>${e.status==='Sent'&&e.followUp?(e.followUp<=t?`<b style="color:var(--bad)">${fdate(e.followUp)}</b>`:fdate(e.followUp)):'—'}</td><td>${badge(e.status)}</td><td class="r">${money(estValue(e))}</td></tr>`).join('')}</table>`:'<div class="empty">No estimates</div>'}</div>`}
+  ${list.map(e=>`<tr class="click" onclick="openEst('${e.id}')"><td><b>${esc(e.number)}</b>${e.byTech?` <span class="badge" title="Requested by ${esc(e.techName||'tech')}">🛠️ Tech</span>`:''}</td><td>${esc(custName(e.customerId))}</td><td>${esc(e.title)}</td><td>${(e.options||[]).length}</td><td>${fdate(e.date)}</td><td>${e.status==='Sent'&&e.followUp?(e.followUp<=t?`<b style="color:var(--bad)">${fdate(e.followUp)}</b>`:fdate(e.followUp)):'—'}</td><td class="nowrap">${badge(e.status)}${estBillTag(e)}</td><td class="r">${money(estValue(e))}</td></tr>`).join('')}</table>`:'<div class="empty">No estimates</div>'}</div>`}
+// Billing status of an approved proposal: which invoices exist for its job, how much is billed / paid
+function estBill(e){if(!e||!e.jobId)return null;const invs=S.invoices.filter(i=>i.jobId===e.jobId&&i.status!=='Void');const contract=estValue(e);
+  const billed=invs.reduce((a,i)=>a+invTotal(i),0),paid=invs.reduce((a,i)=>a+(i.payments||[]).reduce((x,p)=>x+(+p.amount||0),0),0);return{invs,contract,billed,paid}}
+// "Approved / Invoiced 50%" etc. — shown next to the proposal status
+function estBillTag(e){if(e.status!=='Approved')return'';const b=estBill(e);
+  if(!b||!b.invs.length)return' <span class="badge" style="background:#fff4e0;color:#b26a00">/ Not invoiced</span>';
+  const sent=b.invs.filter(i=>i.status!=='Draft');const full=b.billed>=b.contract-0.01,pd=b.paid>=b.contract-0.01;
+  const pct=b.contract>0?Math.round(b.billed/b.contract*100):0;
+  const r=pd?['/ Paid','#1f9d55']:!sent.length?['/ Draft invoice','#b26a00']:full?['/ Invoiced'+(b.paid>0?' · part paid':''),'#1a73e8']:['/ Invoiced '+pct+'%','#1a73e8'];
+  return ` <span class="badge" title="${esc(b.invs.map(i=>i.number+' '+i.status).join(', '))}" style="background:${r[1]}1a;color:${r[1]}">${r[0]}</span>`}
 // "own proposals only" roles (perm own_only, e.g. Sales PM): lists show only the proposals they created
 const ownOnly=()=>!!sb&&!isAdmin()&&((me&&me.perms)||[]).includes('own_only');
 const myEsts=()=>ownOnly()?S.estimates.filter(e=>(e.createdBy&&e.createdBy===me.id)||(!e.createdBy&&e.createdByName&&e.createdByName===me.name)):S.estimates;
@@ -2488,7 +2512,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   ${!isNew?`<button onclick="proRevise()">＋ New revision</button>`:''}
   ${e.pro?`<button class="pri" onclick="proPreview()">👁 Preview</button><button onclick="proPdf()">📄 Proposal PDF</button><button onclick="proPrint()">🖨 Print</button>`:''}
   ${!isNew?`<button onclick="emailEst()">✉️ Email to customer</button>`:''}
-  ${!isNew&&!e.jobId?`<button onclick="estToJob()">Approve → Create Job</button>`:''}${e.jobId?`<button onclick="openJob('${e.jobId}')">View Job</button>`:''}
+  ${!isNew&&!e.jobId?`<button onclick="estToJob()">Approve → Create Job</button>`:''}${e.jobId?`<button onclick="openJob('${e.jobId}')">View Job</button>`:''}${e.jobId&&e.status==='Approved'?`<button class="pri" onclick="closeM();billNext('${e.jobId}')">💵 ${(estBill(e)||{invs:[]}).invs.length?'Invoices ('+estBill(e).invs.map(i=>esc(i.number)).join(', ')+')':'Invoice this job'}</button>`:''}
   <button onclick="closeM()">Cancel</button><button class="pri" onclick="saveEst()">Save</button></div>`);
   e.options.forEach((o,n)=>e.pro?proLines(n):itemsEditor('oi_'+n,o.items,()=>0));if(e.pro){proUnitsDraw();if(!byId('estimates',e.id)||(e.createdInApp&&e.status==='Draft'&&!e.pro.taxSite))proTaxLookup();if(!(PR.rows||[]).length)loadPrices().then(()=>{if(edit.obj===e)e.options.forEach((o,n)=>proLines(n))}).catch(()=>{})}}
 function syncEst(){const e=edit.obj;proSync();grab(e,['customerId','status','number','emailTo','emailCc','title','date','followUp','valid','rebate','notes']);e.options.forEach((o,n)=>{o.name=v('on_'+n)||o.name;o.desc=v('od_'+n)})}
