@@ -413,16 +413,16 @@ async function subPackageBuild(o,rows,docs,hides,rep,cutRows){const L=window.PDF
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();a.remove();
   toast(`📦 Package ready — cover + ${n} pages${cutN?`, ${cutN} row${cutN===1?'':'s'} for other units cut out`:''}${covered?`, old job name covered in ${covered} place${covered===1?'':'s'}`:''}${up.error?' — not saved to files: '+up.error.message:' — saved to this project\'s files'}`)}
 // ✉ Request submittals: one DRAFT email per supplier listing only this option's units (tag, make, model, qty, AHRI). Approve & send from Pricing.
-async function subRequest(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)return;const g={},miss=[];
+async function subRequest(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)return;const g={},miss=[];try{D.suppliers=await q(sb.from('suppliers').select('*').order('company'))}catch(_){}
   optUnits().forEach(u=>{const it=itemOf(oid,u.id);if(!it||!(it.model||'').trim())return;const qn=itQty(it,u);if(!qn)return;
     const sp=D.suppliers.find(x=>x.id===it.supplier_id)||D.suppliers.find(x=>x.active!==false&&(x.brands||[]).some(b=>String(b).toLowerCase()===String(it.make||'').toLowerCase()));
     if(!sp||!sp.email){miss.push((u.tag||'Unit')+' ('+(it.make||'?')+')');return}(g[sp.id]=g[sp.id]||{sp,rows:[]}).rows.push({u,it,qn})});
   if(!Object.keys(g).length)return toast('No supplier with an email for these units'+(miss.length?': '+miss.join(', '):''));
   btn.disabled=true;let first=null;
   try{for(const{sp,rows}of Object.values(g)){const site=P.p.site||P.p.title||'';
-      const body=`Hi${sp.contact_name?' '+sp.contact_name.split(' ')[0]:''},\n\nPlease send us a submittal package for the job below, with this job name and address on it, for these units only:\n\nJob: ${P.p.title||''}\nSite: ${site}\n\n`+rows.map(r=>`${r.u.tag||'Unit'} — ${r.it.make||''} ${r.it.model} — qty ${r.qn}${r.it.ahri_no?' — AHRI '+r.it.ahri_no:''}`).join('\n')+`\n\nPlease include the AHRI certificate for each unit and all factory options/accessories as quoted.\n\nThank you,\n${(ME&&ME.name)||'KOR HVAC'}\nKOR HVAC LLC\n(718) 688-9359`;
-      const n=await q(sb.from('supplier_requests').insert({rebate_id:P.p.id,supplier_id:sp.id,to_addr:sp.email,cc:((sp.learned||{}).cc||null),subject:`Submittal package request — ${site} — ${rows.length} unit${rows.length===1?'':'s'}`,body,unit_ids:rows.map(r=>r.u.id),status:'Draft',updated_at:new Date().toISOString()}).select().single());first=first||n}
-    toast(`${Object.keys(g).length} submittal request draft(s) ready — review and send from Pricing${miss.length?'. No supplier for: '+miss.join(', '):''}`);V.tab='pricing';await projectView();if(first)editReq(first)}
+      const body=`Hi${sp.contact_name?' '+sp.contact_name.split(' ')[0]:''},\n\nPlease send us your pricing and a submittal package for the job below (job name and address on the submittals), for these units only:\n\nJob: ${P.p.title||''}\nSite: ${site}\n\n`+rows.map(r=>`${r.u.tag||'Unit'} — ${r.it.make||''} ${r.it.model} — qty ${r.qn}${r.it.ahri_no?' — AHRI '+r.it.ahri_no:''}`).join('\n')+`\n\nPlease include pricing for each unit, the AHRI certificate for each unit, and all factory options/accessories, plus lead times.\n\nThank you,\n${(ME&&ME.name)||'KOR HVAC'}\nKOR HVAC LLC\n(718) 688-9359`;
+      const n=await q(sb.from('supplier_requests').insert({rebate_id:P.p.id,supplier_id:sp.id,to_addr:sp.email,cc:((sp.learned||{}).cc||null),subject:`Pricing & submittal request — ${site} — ${rows.length} unit${rows.length===1?'':'s'}`,body,unit_ids:rows.map(r=>r.u.id),status:'Draft',updated_at:new Date().toISOString()}).select().single());first=first||n}
+    toast(`${Object.keys(g).length} pricing & submittal request draft(s) ready — review and send from Pricing${miss.length?'. No supplier for: '+miss.join(', '):''}`);V.tab='pricing';await projectView();if(first)editReq(first)}
   catch(e){toast(e.message);btn.disabled=false}}
 function itemOf(oid,uid){return (P.items||[]).find(i=>i.option_id===oid&&i.unit_id===uid)}
 const itQty=(it,u)=>it&&it.qty!=null&&it.qty!==''?+it.qty:(+u.qty||1);
