@@ -347,29 +347,58 @@ function effTableHtml(){const hd=(c3)=>`<tr><th>Tons</th><th>SEER2 / IEER</th><t
 function effBad(e,k){return !!(e&&e.req.some(r=>r.l.toLowerCase()===k&&r.have!=null&&r.have<r.min))}
 /* ===== OPTIONS — each option assigns every unit to a supplier/model; quote, submittal and AHRI live on each unit inside the option ===== */
 const RATE=[['seer2','SEER2'],['eer2','EER2'],['ieer','IEER'],['hspf2','HSPF2'],['seer','SEER'],['eer','EER'],['hspf','HSPF'],['cop','COP'],['iplv','IPLV'],['afue','AFUE'],['thermal_eff','Thermal eff %'],['uef','UEF']];
-// 📦 Submittal package for one option: our own cover + unit schedule, then each unit's submittal and AHRI certificate (each document once), saved to the project's files
-async function subPackage(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)return;const L=window.PDFLib||await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
-  const old=btn.textContent;btn.disabled=true;btn.textContent='📦 Building…';
-  try{const units=optUnits();const rows=[];units.forEach(u=>{const it=itemOf(oid,u.id);if(!it||!(it.model||'').trim())return;const qn=itQty(it,u);if(!qn)return;rows.push({tag:u.tag||u.equipment_type||'Unit',loc:u.location||'',it,q:qn})});
+// 📦 Submittal package builder: pick the pages you want from every unit's submittal & AHRI (pages for your models are pre-checked),
+//    hide the old job's name/address on those pages and print this job's instead, KOR HVAC cover + unit schedule first. Saved to the project's files.
+async function pdfjsLib_(){if(window.pdfjsLib)return pdfjsLib;await new Promise((ok,bad)=>{const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';sc.onload=ok;sc.onerror=bad;document.head.appendChild(sc)});
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';return pdfjsLib}
+const pkgKey=m=>String(m||'').split(/[\s(]/)[0].replace(/[^A-Z0-9]/gi,'').toUpperCase();
+const pkgNorm=t=>String(t||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const pkgOldName=n=>String(n||'').replace(/\.pdf$/i,'').replace(/^Submittal-\d+-/i,'').replace(/^York_old\s*/i,'').replace(/\s*-\s*Submittal Report.*$/i,'').replace(/\s*\(\d+\)$/,'').replace(/_/g,',').trim();
+async function subPackage(oid,btn){const o=P.opts.find(x=>x.id===oid);if(!o)return;const old=btn.textContent;btn.disabled=true;btn.textContent='📦 Reading documents…';
+  try{const pj=await pdfjsLib_();const units=optUnits();const rows=[];
+    units.forEach(u=>{const it=itemOf(oid,u.id);if(!it||!(it.model||'').trim())return;const qn=itQty(it,u);if(!qn)return;rows.push({tag:u.tag||u.equipment_type||'Unit',it,q:qn})});
     if(!rows.length)throw new Error('No units with a model in this option');
-    const doc=await L.PDFDocument.create();const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold);
-    const W=612,H=792;let pg=doc.addPage([W,H]),y=H-60;const t=(x,yy,s,sz=10,f=F)=>pg.drawText(String(s||'').replace(/[^\x20-\x7E]/g,'-'),{x,y:yy,size:sz,font:f});
-    const fit=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'…':s};
-    t(50,y,'KOR HVAC LLC',18,B);t(400,y,'SUBMITTAL PACKAGE',12,B);y-=18;t(50,y,'1264 East 10th Street, Brooklyn, NY 11230  ·  (718) 688-9359  ·  info@korhvac.com',9);y-=34;
-    t(50,y,'Project:',11,B);t(120,y,fit(P.p.title||'',70),11);y-=16;t(50,y,'Site:',11,B);t(120,y,fit(P.p.site||'',70),11);y-=16;t(50,y,'Option:',11,B);t(120,y,fit(o.name,70),11);y-=16;
-    t(50,y,'Date:',11,B);t(120,y,new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'}),11);y-=30;
-    t(50,y,'UNIT SCHEDULE',12,B);y-=16;const head=()=>{t(50,y,'Tag',9,B);t(130,y,'Make',9,B);t(195,y,'Model',9,B);t(420,y,'Qty',9,B);t(450,y,'AHRI #',9,B);y-=4;pg.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.5});y-=12};head();
-    rows.forEach(r=>{if(y<70){pg=doc.addPage([W,H]);y=H-60;head()}t(50,y,fit(r.tag,14),9);t(130,y,fit(r.it.make,11),9);t(195,y,fit(r.it.model,42),9);t(420,y,String(r.q),9);t(450,y,fit(r.it.ahri_no,20),9);y-=14});
-    y-=14;if(y>90){t(50,y,'Enclosed: manufacturer submittal data and AHRI certificates for the equipment listed above.',9);}
-    const docs=[];const seen=new Set();rows.forEach(r=>[r.it.submittal,r.it.ahri].forEach(d=>{const p=d&&(d.path||d);if(p&&typeof p==='string'&&!seen.has(p)){seen.add(p);docs.push({p,name:d.name||p.split('/').pop()})}}));
-    let added=0,skip=[];for(const d of docs){btn.textContent=`📦 Adding ${added+1}/${docs.length}…`;try{const{data,error}=await sb.storage.from('rebate-files').download(d.p);if(error)throw error;
-      const src=await L.PDFDocument.load(await data.arrayBuffer(),{ignoreEncryption:true});const pages=await doc.copyPages(src,src.getPageIndices());pages.forEach(x=>doc.addPage(x));added++}catch(e){skip.push(d.name)}}
-    const bytes=await doc.save();const blob=new Blob([bytes],{type:'application/pdf'});const nm=`Submittal Package - ${(P.p.title||'Project').replace(/[^\w\- ]+/g,' ').trim()} - ${o.name.replace(/[^\w\- ]+/g,' ').trim()}.pdf`;
-    const path=`${P.p.id}/files/package/${Date.now()}-${nm}`;const up=await sb.storage.from('rebate-files').upload(path,blob,{contentType:'application/pdf'});
-    if(!up.error){try{await sb.from('rebate_files').insert({rebate_id:P.p.id,name:nm,path,mime:'application/pdf',size:blob.size,kind:'submittal',source:'package'})}catch(_){}}
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();a.remove();
-    toast(`📦 Package ready — ${rows.length} units, ${added} document${added===1?'':'s'}${skip.length?` (couldn't open: ${skip.join(', ')})`:''}${up.error?' — not saved to files: '+up.error.message:' — saved to this project\'s files'}`)}
-  catch(e){toast('Package failed: '+e.message)}btn.disabled=false;btn.textContent=old}
+    const docs=[];const byP={};rows.forEach(r=>[['sub',r.it.submittal],['ahri',r.it.ahri]].forEach(([k,d])=>{const p=d&&(d.path||d);if(!p||typeof p!=='string')return;
+      if(!byP[p]){byP[p]={p,name:d.name||p.split('/').pop(),kind:k,keys:new Set()};docs.push(byP[p])}byP[p].keys.add(pkgKey(r.it.model).slice(0,7))}));
+    const here=pkgNorm(P.p.site||'')+pkgNorm(P.p.title||'');const hide=new Set();
+    for(const [n,d] of docs.entries()){btn.textContent=`📦 Reading ${n+1}/${docs.length}…`;const{data,error}=await sb.storage.from('rebate-files').download(d.p);if(error){d.err=error.message;continue}
+      d.buf=await data.arrayBuffer();try{const pdf=await pj.getDocument({data:d.buf.slice(0)}).promise;d.pages=[];
+        for(let k=1;k<=pdf.numPages;k++){const pg=await pdf.getPage(k);const tc=await pg.getTextContent();const txt=pkgNorm(tc.items.map(x=>x.str).join(' '));
+          const vp=pg.getViewport({scale:.22});const c=document.createElement('canvas');c.width=vp.width;c.height=vp.height;await pg.render({canvasContext:c.getContext('2d'),viewport:vp}).promise;
+          const hit=d.kind==='ahri'||[...d.keys].some(k7=>k7&&txt.includes(k7));d.pages.push({k,img:c.toDataURL('image/jpeg',.6),on:hit,items:tc.items})}
+        if(!d.pages.some(x=>x.on))d.pages.forEach(x=>x.on=true);const on=pkgOldName(d.name);if(on&&!here.includes(pkgNorm(on))&&!/^\d+$/.test(on)&&on.length>3)hide.add(on)}catch(e){d.err='not a readable PDF'}}
+    btn.disabled=false;btn.textContent=old;
+    const m=modal(`<h2 style="margin-top:0">📦 Submittal package — ${esc(o.name)}</h2>
+      <div class="small mut">Pages showing your models are already checked. Click a page to add or remove it.</div>
+      <div class="row" style="gap:10px;margin:10px 0;flex-wrap:wrap;align-items:flex-start"><label class="small" style="flex:1;min-width:260px">Hide these old job names / addresses — any line on the page that contains them is covered (one per line)<textarea id="pk_hide" style="min-height:64px">${esc([...hide].join('\n'))}</textarea></label>
+      <label class="small" style="flex:1;min-width:220px">Show this job instead<input id="pk_rep" value="${esc(P.p.site||P.p.title||'')}"></label></div>
+      <div id="pk_docs" style="max-height:58vh;overflow:auto">${docs.map((d,di)=>`<div style="margin-bottom:12px"><b>${d.kind==='ahri'?'🏷 AHRI':'📄'} ${esc(d.name)}</b> <span class="mut small">${d.err?'— '+esc(d.err):`${d.pages.filter(x=>x.on).length}/${d.pages.length} pages`}</span>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${(d.pages||[]).map((p,pi)=>`<img src="${p.img}" data-pk="${di}:${pi}" title="Page ${p.k}" style="width:96px;border:3px solid ${p.on?'#1f9d55':'#ddd'};border-radius:4px;cursor:pointer;opacity:${p.on?1:.45}">`).join('')}</div></div>`).join('')}</div>
+      <div class="row" style="margin-top:10px"><span class="sp"></span><button class="sm" id="pk_x">Cancel</button> <button class="pri" id="pk_go">Build package</button></div>`);
+    m.querySelectorAll('[data-pk]').forEach(im=>im.onclick=()=>{const[a,b]=im.dataset.pk.split(':').map(Number);const p=docs[a].pages[b];p.on=!p.on;im.style.borderColor=p.on?'#1f9d55':'#ddd';im.style.opacity=p.on?1:.45});
+    m.querySelector('#pk_x').onclick=()=>m.remove();
+    m.querySelector('#pk_go').onclick=async()=>{const go=m.querySelector('#pk_go');go.disabled=true;go.textContent='Building…';
+      try{await subPackageBuild(o,rows,docs,m.querySelector('#pk_hide').value.split('\n').map(x=>x.trim()).filter(x=>x.length>2),m.querySelector('#pk_rep').value.trim());m.remove()}catch(e){toast('Package failed: '+e.message);go.disabled=false;go.textContent='Build package'}}
+  }catch(e){toast('Package failed: '+e.message);btn.disabled=false;btn.textContent=old}}
+async function subPackageBuild(o,rows,docs,hides,rep){const L=window.PDFLib||await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
+  const doc=await L.PDFDocument.create();const F=await doc.embedFont(L.StandardFonts.Helvetica),B=await doc.embedFont(L.StandardFonts.HelveticaBold);
+  const W=612,H=792;let pg=doc.addPage([W,H]),y=H-60;const clean=s=>String(s||'').replace(/[^\x20-\x7E]/g,'-');const t=(x,yy,s,sz=10,f=F)=>pg.drawText(clean(s),{x,y:yy,size:sz,font:f});
+  const fit=(s,n)=>{s=String(s||'');return s.length>n?s.slice(0,n-1)+'.':s};
+  t(50,y,'KOR HVAC LLC',18,B);t(400,y,'SUBMITTAL PACKAGE',12,B);y-=18;t(50,y,'1264 East 10th Street, Brooklyn, NY 11230  |  (718) 688-9359  |  info@korhvac.com',9);y-=34;
+  [['Project:',P.p.title],['Site:',P.p.site],['Option:',o.name],['Date:',new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})]].forEach(([a,b])=>{t(50,y,a,11,B);t(120,y,fit(b,70),11);y-=16});y-=14;
+  t(50,y,'UNIT SCHEDULE',12,B);y-=16;const head=()=>{t(50,y,'Tag',9,B);t(130,y,'Make',9,B);t(195,y,'Model',9,B);t(420,y,'Qty',9,B);t(450,y,'AHRI #',9,B);y-=4;pg.drawLine({start:{x:50,y},end:{x:W-50,y},thickness:.5});y-=12};head();
+  rows.forEach(r=>{if(y<70){pg=doc.addPage([W,H]);y=H-60;head()}t(50,y,fit(r.tag,14),9);t(130,y,fit(r.it.make,11),9);t(195,y,fit(r.it.model,42),9);t(420,y,String(r.q),9);t(450,y,fit(r.it.ahri_no,20),9);y-=14});
+  const H_=hides.map(h=>h.toUpperCase());const hit=s=>{const u=String(s||'').toUpperCase().trim();if(u.length<3)return false;return H_.some(h=>u.includes(h)||(h.includes(u)&&u.length>=Math.min(8,h.length)))};
+  let n=0,covered=0;for(const d of docs){if(!d.buf||!d.pages)continue;const sel=d.pages.filter(x=>x.on);if(!sel.length)continue;
+    const src=await L.PDFDocument.load(d.buf,{ignoreEncryption:true});const cp=await doc.copyPages(src,sel.map(x=>x.k-1));
+    cp.forEach((p,ix)=>{doc.addPage(p);n++;let first=true;(sel[ix].items||[]).forEach(it=>{if(!hit(it.str))return;const tr=it.transform,sz=Math.max(6,Math.hypot(tr[2],tr[3])||it.height||9),w=Math.max(it.width||0,sz*String(it.str).length*.5);
+      p.drawRectangle({x:tr[4]-1,y:tr[5]-sz*.25,width:w+2,height:sz*1.2,color:L.rgb(1,1,1)});covered++;
+      if(first&&rep){first=false;let fs=Math.min(sz,10);while(fs>5&&F.widthOfTextAtSize(clean(rep),fs)>Math.max(w,160))fs-=.5;p.drawText(clean(rep),{x:tr[4],y:tr[5],size:fs,font:F})}})})}
+  const bytes=await doc.save();const blob=new Blob([bytes],{type:'application/pdf'});const nm=`Submittal Package - ${(P.p.title||'Project').replace(/[^\w\- ]+/g,' ').trim()} - ${o.name.replace(/[^\w\- ]+/g,' ').trim()}.pdf`;
+  const path=`${P.p.id}/files/package/${Date.now()}-${nm}`;const up=await sb.storage.from('rebate-files').upload(path,blob,{contentType:'application/pdf'});
+  if(!up.error){try{await sb.from('rebate_files').insert({rebate_id:P.p.id,name:nm,path,mime:'application/pdf',size:blob.size,kind:'submittal',source:'package'})}catch(_){}}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nm;document.body.appendChild(a);a.click();a.remove();
+  toast(`📦 Package ready — cover + ${n} pages${covered?`, old job name covered in ${covered} place${covered===1?'':'s'}`:''}${up.error?' — not saved to files: '+up.error.message:' — saved to this project\'s files'}`)}
 function itemOf(oid,uid){return (P.items||[]).find(i=>i.option_id===oid&&i.unit_id===uid)}
 const itQty=(it,u)=>it&&it.qty!=null&&it.qty!==''?+it.qty:(+u.qty||1);
 function optCheck(o){const req=P.p.requirements||{},out={missing:[],low:[],nodocs:[],total:0,covered:0};
