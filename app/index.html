@@ -878,7 +878,25 @@ async function saveSub(id){const a=k=>(v('sb_'+k)||'').split(',').map(x=>x.trim(
   const{error}=id?await sb.from('subcontractors').update(r).eq('id',id):await sb.from('subcontractors').insert(r);if(error)return toast(sbErr(error));closeM();toast('Subcontractor saved');loadSubs(true)}
 async function delSub(id){if(!confirm('Delete this subcontractor?'))return;const{error}=await sb.from('subcontractors').delete().eq('id',id);if(error)return toast(sbErr(error));closeM();toast('Deleted');loadSubs(true)}
 
-const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['subs','🧰','Subcontractors'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
+/* ================= CHANGE HISTORY (admin) ================= */
+const HIST={rows:null,q:'',tbl:''};
+const HIST_NAME={agreements:'Agreement',customers:'Customer',customer_sites:'Customer site',equipment:'Equipment',estimates:'Proposal',invoices:'Invoice',jobs:'Job',pricebook:'Pricebook item',rebates:'Rebate project',rebate_units:'Rebate unit',rebate_options:'Rebate option',rebate_option_items:'Option item',rebate_files:'Rebate file',subcontractors:'Subcontractor',suppliers:'Supplier',techs:'Team member',vehicles:'Vehicle',portal_users:'Portal user',equipment_prices:'Equipment price',app_roles:'Role',company_settings:'Company settings'};
+async function loadHist(){let q=sb.from('row_history').select('id,tbl,row_id,op,old,changed_by_name,changed_at,restored_at').order('changed_at',{ascending:false}).limit(300);if(HIST.tbl)q=q.eq('tbl',HIST.tbl);
+  const{data,error}=await q;if(error){toast(sbErr(error));HIST.rows=[];return}HIST.rows=data||[];if(view==='history')render()}
+const histLabel=h=>{const o=h.old||{};return o.number||o.company||o.name||o.title||o.model||o.desc||o.description&&String(o.description).slice(0,60)||o.email||h.row_id||''};
+function vHist(){if(!isAdmin())return '<div class="card">Admins only.</div>';if(!HIST.rows){loadHist();return '<div class="top"><h1>Change History</h1></div><div class="card">Loading…</div>'}
+  const q=HIST.q.toLowerCase(),list=HIST.rows.filter(h=>!q||[histLabel(h),h.changed_by_name,HIST_NAME[h.tbl]||h.tbl].join(' ').toLowerCase().includes(q));
+  return `<div class="top"><h1>Change History</h1><span class="mut small">Every edit and delete keeps the old version. Restore puts it back exactly as it was.</span></div>
+  <div class="card" style="display:flex;gap:8px"><input id="hq" placeholder="Search name, number, who changed it…" value="${esc(HIST.q)}" oninput="HIST.q=this.value;clearTimeout(HIST._t);HIST._t=setTimeout(()=>{render();const x=document.getElementById('hq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)">
+   <select onchange="HIST.tbl=this.value;HIST.rows=null;render()"><option value="">Everything</option>${Object.entries(HIST_NAME).map(([k,l])=>`<option value="${k}" ${HIST.tbl===k?'selected':''}>${l}</option>`).join('')}</select></div>
+  <div class="card" style="overflow-x:auto"><table><tr><th>When</th><th>Who</th><th>What</th><th>Change</th><th></th></tr>
+  ${list.map(h=>`<tr><td class="small">${new Date(h.changed_at).toLocaleString()}</td><td>${esc(h.changed_by_name||'—')}</td><td><b>${esc(HIST_NAME[h.tbl]||h.tbl)}</b> ${esc(histLabel(h))}</td>
+   <td>${h.op==='DELETE'?'<span class="badge b-Unpaid">Deleted</span>':'Edited'}${h.restored_at?' <span class="badge b-Paid">restored</span>':''}</td>
+   <td class="r"><button class="sm" onclick="histView(${h.id})">View</button> <button class="sm pri" onclick="histRestore(${h.id})">Restore</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">No changes yet</td></tr>'}</table></div>`}
+function histView(id){const h=HIST.rows.find(x=>x.id===id);modal(`<h2>${esc(HIST_NAME[h.tbl]||h.tbl)} — version before ${h.op==='DELETE'?'delete':'edit'}<button class="sm" onclick="closeM()">✕</button></h2><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(h.old,null,2))}</pre><div class="mfoot"><span class="sp"></span><button onclick="closeM()">Close</button><button class="pri" onclick="histRestore(${id})">Restore this version</button></div>`)}
+async function histRestore(id){if(!confirm('Put this back exactly as it was in this version? (The current version is kept in history too.)'))return;const{data,error}=await sb.rpc('restore_version',{p_id:id});if(error)return toast(sbErr(error));closeM();toast('Restored — refreshing');setTimeout(()=>location.reload(),900)}
+
+const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['subs','🧰','Subcontractors'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['history','🕘','Change History'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
 const VIEWS=NAV.filter(n=>n.length>1);
 let db=null,mcp=null,assets=null,downloads=null,view='dashboard',sb=null,me=null;
 const isAdmin=()=>!sb||(me&&(me.base||me.role)==='Admin');
@@ -895,7 +913,7 @@ const PERMS=[['💵 Money',[['estimates','Create & edit estimates'],['send_estim
  ['♻️ Rebates',[['rebate_approve','Approve & send supplier emails'],['suppliers','Edit supplier list'],['subcontractors','Add & edit subcontractors']]],
  ['🔐 Admin',[['reports','See reports'],['payroll','Payroll & pay rates'],['fleet_edit','Edit trucks & fleet costs'],['users','Add / disable people, reset passwords'],['roles','Create & edit roles and permissions'],['settings','Company settings (rates, email, texts, AI)']]]];
 const PERM_LABEL=Object.fromEntries(PERMS.flatMap(g=>g[1]));
-const ADMIN_VIEWS=['agents','reports','profit','payroll','settings','users'];
+const ADMIN_VIEWS=['history','agents','reports','profit','payroll','settings','users'];
 const crew=()=>S.techs.filter(t=>!t.access||roleBase(t.access)==='Technician');
 const UI={jobQ:'',jobSt:'Open',custQ:'',invSt:'All',estSt:'All',date:today(),pbQ:'',pbCat:'',pbNeeds:false,sampleMap:false,routeTech:'',mapCenter:null,mapZoom:null,eqQ:'',rbSt:'All',from:today().slice(0,8)+'01',to:today(),tech:lsGet('tech')||'',tdate:today(),callQ:''};
 let edit=null;
@@ -1266,7 +1284,7 @@ function render(){
   if(!isAdmin()&&!canSee(view))view=VIEWS.map(n=>n[0]).find(k=>canSee(k))||'dashboard';
   $('#nav').innerHTML=NAV.filter(n=>n.length===1||isAdmin()||canSee(n[0])).map(n=>n.length===1?`<div class="grp">${n[0]}</div>`:`<a href="#${n[0]}" class="${n[0]===view?'on':''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
   mDraw();
-  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
+  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,history:vHist,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
   $('#main').innerHTML=fn();
   if(aid&&!$('#ov').contains(a)&&!$('#ov2').contains(a)){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(_){}}}
   if(view==='dispatch'){wireDnD();loadDispAlerts()}
