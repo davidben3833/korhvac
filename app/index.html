@@ -845,7 +845,7 @@ if(KOR.supabaseUrl)document.body.classList.add('authing');
 const COLS=['customers','techs','jobs','estimates','invoices','pricebook','settings','equipment','agreements','calls','rebates','sms','requests','portalUsers','vehicles','sites'];
 const S={};COLS.forEach(c=>S[c]=[]);
 const JOB_ST=['Unscheduled','Scheduled','Dispatched','En Route','On Site','Completed','Canceled'];
-const JOB_TYPES=['Service Call','Repair','Maintenance','Install','Emergency','Estimate Visit','Warranty','Inspection','Callback'];
+const JOB_TYPES=['Service Call','Repair','Maintenance','Install','Emergency','Site Visit','Warranty','Inspection','Callback'];
 const PRIOS=['Normal','High','Emergency','Low'];
 const EQ_TYPES=['Rooftop Unit (RTU)','Split System','Heat Pump','Furnace','Boiler','Chiller','Air Handler','Mini-Split','PTAC','Cooling Tower','Exhaust Fan','Make-Up Air','Water Heater','Controls/BMS','Other'];
 const REBATE_ST=['Pre-approval','Approved','Installed','Submitted','Paid','Denied'];
@@ -1314,7 +1314,7 @@ function vCalls(){
     <div><label>Priority</label><select id="c_priority">${opts(PRIOS,'Normal')}</select></div>
     <div><label>How did they hear of us</label><input id="c_source" placeholder="Referral, Google…"></div>
    </div>
-   <div class="mfoot"><button class="pri" onclick="bookCall('Booked')">Book Job</button><button onclick="bookCall('Quote')">Estimate Visit</button><button onclick="bookCall('Callback')">Needs Callback</button><button onclick="bookCall('Info')">Log Only</button></div>
+   <div class="mfoot"><button class="pri" onclick="bookCall('Booked')">Book Job</button><button onclick="bookCall('Quote')">Site Visit</button><button onclick="bookCall('Callback')">Needs Callback</button><button onclick="bookCall('Info')">Log Only</button></div>
   </div>
   <div class="card"><h3>Calls — last 7 days</h3>${log.length?`<table>${log.map(c=>`<tr class="${c.jobId?'click':''}" ${c.jobId?`onclick="openJob('${c.jobId}')"`:''}><td class="nowrap small">${fdt(c.at)}</td><td><b>${esc(c.customerId?custName(c.customerId):c.name||'Unknown')}</b><div class="mut small">${esc(c.reason||'')}${c.source==='phone'&&c.from?' · '+esc(c.from):''}${c.seconds?' · '+Math.round(c.seconds/60)+' min':''}</div>${c.transcript?`<div class="small" style="margin-top:4px;padding:6px 8px;background:var(--bg2,#f5f5f5);border-radius:6px">🗣 ${esc(c.transcript)}</div>`:''}${c.recording?`<audio controls preload="none" src="${esc(c.recording)}" style="height:30px;margin-top:4px;max-width:100%" onclick="event.stopPropagation()"></audio>`:''}</td><td class="r">${badge(c.outcome)}</td></tr>`).join('')}</table>`:'<div class="empty">No calls logged</div>'}</div></div>`;
 }
@@ -1324,7 +1324,7 @@ async function bookCall(outcome){
   const call={id:uid(),at:new Date().toISOString(),customerId:cid||'',name:cid?'':UI.callQ,reason,outcome,source:v('c_source')};
   let job=null;
   if(outcome==='Booked'||outcome==='Quote'){const c=byId('customers',cid);
-    job={id:uid(),number:nextNum('jobs','J-',1001),customerId:cid,site:c.address||'',type:outcome==='Quote'?'Estimate Visit':v('c_type'),priority:v('c_priority'),status:'Unscheduled',date:'',time:'',duration:'2',description:reason,items:[],created:today(),source:'Phone'};
+    job={id:uid(),number:nextNum('jobs','J-',1001),customerId:cid,site:c.address||'',type:outcome==='Quote'?'Site Visit':v('c_type'),priority:v('c_priority'),status:'Unscheduled',date:'',time:'',duration:'2',description:reason,items:[],created:today(),source:'Phone'};
     call.jobId=job.id;await save('jobs',job)}
   await save('calls',call);UI.callQ='';UI.callCust='';render();toast(job?'Job '+job.number+' booked':'Call logged');if(job)openJob(job.id);
 }
