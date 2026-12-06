@@ -849,7 +849,36 @@ const JOB_TYPES=['Service Call','Repair','Maintenance','Install','Emergency','Si
 const PRIOS=['Normal','High','Emergency','Low'];
 const EQ_TYPES=['Rooftop Unit (RTU)','Split System','Heat Pump','Furnace','Boiler','Chiller','Air Handler','Mini-Split','PTAC','Cooling Tower','Exhaust Fan','Make-Up Air','Water Heater','Controls/BMS','Other'];
 const REBATE_ST=['Pre-approval','Approved','Installed','Submitted','Paid','Denied'];
-const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
+/* ================= SUBCONTRACTORS ================= */
+const SUB={rows:null,q:''};
+async function loadSubs(force){if(!sb)return;if(SUB.rows&&!force)return;const{data,error}=await sb.from('subcontractors').select('*').order('company');if(error){toast(sbErr(error));SUB.rows=[];return}SUB.rows=data||[];if(view==='subs')render()}
+function vSubs(){if(!sb)return '<div class="top"><h1>Subcontractors</h1></div><div class="card">Available once the office system is live.</div>';
+  if(!SUB.rows){loadSubs();return '<div class="top"><h1>Subcontractors</h1></div><div class="card">Loading…</div>'}
+  const q=SUB.q.toLowerCase(),t=today(),list=SUB.rows.filter(s=>!q||[s.company,s.contact_name,s.email,s.phone,(s.trades||[]).join(' '),(s.regions||[]).join(' '),s.notes].join(' ').toLowerCase().includes(q));
+  const ed=can('subcontractors');
+  return `<div class="top"><h1>Subcontractors <span class="mut small">(${SUB.rows.length})</span></h1>${ed?`<button class="pri" onclick="openSub()">+ New Subcontractor</button>`:''}</div>
+  <div class="card"><input id="subq" placeholder="Search company, trade (electrical, crane, insulation…), state…" value="${esc(SUB.q)}" oninput="SUB.q=this.value;clearTimeout(SUB._t);SUB._t=setTimeout(()=>{render();const x=document.getElementById('subq');if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length)}},250)"></div>
+  <div class="card" style="overflow-x:auto"><table><tr><th>Company</th><th>Contact</th><th>Email / phone</th><th>Trades</th><th>States</th><th>Insurance</th><th>Rating</th><th></th></tr>
+  ${list.map(s=>`<tr class="click" onclick="${ed?`openSub('${s.id}')`:''}"><td><b>${esc(s.company)}</b>${s.active===false?' <span class="badge">inactive</span>':''}${s.license?`<div class="small mut">Lic. ${esc(s.license)}</div>`:''}</td><td>${esc(s.contact_name||'')}</td>
+   <td>${s.email?`<a href="mailto:${esc(s.email)}" onclick="event.stopPropagation()">${esc(s.email)}</a>`:''}${s.phone?`<div class="small">${esc(s.phone)}</div>`:''}</td>
+   <td class="small">${esc((s.trades||[]).join(', '))}</td><td class="small">${esc((s.regions||[]).join(', '))}</td>
+   <td class="small">${s.insurance_exp?(s.insurance_exp<t?`<span style="color:var(--bad)">expired ${fdate(s.insurance_exp)}</span>`:fdate(s.insurance_exp)):'<span class="mut">no COI</span>'}</td>
+   <td>${s.rating?'★'.repeat(s.rating):'—'}</td><td>${ed?'✏️':''}</td></tr>`).join('')||'<tr><td colspan="8" class="empty">No subcontractors yet — add the ones you use (electricians, riggers, insulators, plumbers…)</td></tr>'}</table></div>`}
+function openSub(id){const s=id?SUB.rows.find(x=>x.id===id):{company:'',active:true,trades:[],regions:[]};const j=a=>(a||[]).join(', ');
+  modal(`<h2>${id?esc(s.company):'New subcontractor'}<button class="sm" onclick="closeM()">✕</button></h2>
+  <div class="fg"><div class="span2"><label>Company *</label><input id="sb_company" value="${esc(s.company)}"></div><div><label>Active</label><select id="sb_active"><option value="1" ${s.active!==false?'selected':''}>Yes</option><option value="0" ${s.active===false?'selected':''}>No</option></select></div>
+  <div><label>Contact</label><input id="sb_contact_name" value="${esc(s.contact_name||'')}"></div><div><label>Email</label><input id="sb_email" value="${esc(s.email||'')}"></div><div><label>Phone</label><input id="sb_phone" value="${esc(s.phone||'')}"></div>
+  <div class="span2"><label>Trades (comma separated)</label><input id="sb_trades" value="${esc(j(s.trades))}" placeholder="Electrical, Rigging/Crane, Insulation, Plumbing, Controls, Sheet metal…"></div><div><label>States</label><input id="sb_regions" value="${esc(j(s.regions))}" placeholder="NY, NJ"></div>
+  <div><label>License #</label><input id="sb_license" value="${esc(s.license||'')}"></div><div><label>Insurance (COI) expires</label><input type="date" id="sb_insurance_exp" value="${esc(s.insurance_exp||'')}"></div><div><label>Rating</label><select id="sb_rating">${['','1','2','3','4','5'].map(r=>`<option value="${r}" ${String(s.rating||'')===r?'selected':''}>${r?'★'.repeat(+r):'—'}</option>`).join('')}</select></div>
+  <div class="span3"><label>Notes</label><textarea id="sb_notes">${esc(s.notes||'')}</textarea></div></div>
+  <div class="mfoot">${id&&can('delete')?`<button class="danger" onclick="delSub('${id}')">Delete</button>`:''}<span class="sp"></span><button onclick="closeM()">Cancel</button><button class="pri" onclick="saveSub('${id||''}')">Save</button></div>`)}
+async function saveSub(id){const a=k=>(v('sb_'+k)||'').split(',').map(x=>x.trim()).filter(Boolean);const r={company:(v('sb_company')||'').trim(),contact_name:v('sb_contact_name')||null,email:(v('sb_email')||'').trim()||null,phone:v('sb_phone')||null,
+  trades:a('trades'),regions:a('regions').map(x=>x.toUpperCase()),license:v('sb_license')||null,insurance_exp:v('sb_insurance_exp')||null,rating:+v('sb_rating')||null,notes:v('sb_notes')||null,active:v('sb_active')==='1',updated_at:new Date().toISOString()};
+  if(!r.company)return toast('Enter the company name');if(r.email&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.email))return toast('Check the email');
+  const{error}=id?await sb.from('subcontractors').update(r).eq('id',id):await sb.from('subcontractors').insert(r);if(error)return toast(sbErr(error));closeM();toast('Subcontractor saved');loadSubs(true)}
+async function delSub(id){if(!confirm('Delete this subcontractor?'))return;const{error}=await sb.from('subcontractors').delete().eq('id',id);if(error)return toast(sbErr(error));closeM();toast('Deleted');loadSubs(true)}
+
+const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['subs','🧰','Subcontractors'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
 const VIEWS=NAV.filter(n=>n.length>1);
 let db=null,mcp=null,assets=null,downloads=null,view='dashboard',sb=null,me=null;
 const isAdmin=()=>!sb||(me&&(me.base||me.role)==='Admin');
@@ -863,7 +892,7 @@ const PERMS=[['💵 Money',[['estimates','Create & edit estimates'],['send_estim
  ['🔧 Jobs & dispatch',[['jobs','Create & edit jobs'],['agreements','Manage service agreements']]],
  ['👥 Customers',[['customers','Add & edit customers'],['messages','Text & email customers'],['portal_invites','Give customers portal access'],['export','Export data (CSV)']]],
  ['🗑️ Delete',[['delete','Delete jobs, customers, estimates, invoices']]],
- ['♻️ Rebates',[['rebate_approve','Approve & send supplier emails'],['suppliers','Edit supplier list']]],
+ ['♻️ Rebates',[['rebate_approve','Approve & send supplier emails'],['suppliers','Edit supplier list'],['subcontractors','Add & edit subcontractors']]],
  ['🔐 Admin',[['reports','See reports'],['payroll','Payroll & pay rates'],['fleet_edit','Edit trucks & fleet costs'],['users','Add / disable people, reset passwords'],['roles','Create & edit roles and permissions'],['settings','Company settings (rates, email, texts, AI)']]]];
 const PERM_LABEL=Object.fromEntries(PERMS.flatMap(g=>g[1]));
 const ADMIN_VIEWS=['agents','reports','profit','payroll','settings','users'];
@@ -1237,7 +1266,7 @@ function render(){
   if(!isAdmin()&&!canSee(view))view=VIEWS.map(n=>n[0]).find(k=>canSee(k))||'dashboard';
   $('#nav').innerHTML=NAV.filter(n=>n.length===1||isAdmin()||canSee(n[0])).map(n=>n.length===1?`<div class="grp">${n[0]}</div>`:`<a href="#${n[0]}" class="${n[0]===view?'on':''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
   mDraw();
-  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
+  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
   $('#main').innerHTML=fn();
   if(aid&&!$('#ov').contains(a)&&!$('#ov2').contains(a)){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(_){}}}
   if(view==='dispatch'){wireDnD();loadDispAlerts()}
