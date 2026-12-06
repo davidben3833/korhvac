@@ -29,6 +29,7 @@ function steps(){const a=APPS[key],full=location.origin+a.url;
   <li>Tap the <span class="k">Share</span> button <b>⎋</b> at the bottom (square with an arrow up).</li>
   <li>Scroll down and tap <span class="k">Add to Home Screen</span>, then <span class="k">Add</span>.</li>
   <li>Open <b>${a.name}</b> from your Home Screen — it works like a regular app.</li></ol>`;
+ if(key!=='portal')return `<ol><li>Tap <b>Get the Android app</b> below — it installs straight from our site.</li><li>Follow the 4 short steps on that page.</li></ol><a class="btn" href="/android/">🤖 Get the Android app</a><p class="note">Or use it in Chrome without installing:</p>`;
  return `<ol><li>Tap <b>Open the app</b> below (in Chrome).</li>
   <li>Tap the <span class="k">⋮</span> menu at the top right.</li>
   <li>Tap <span class="k">Install app</span> (or <span class="k">Add to Home screen</span>), then <span class="k">Install</span>.</li>
