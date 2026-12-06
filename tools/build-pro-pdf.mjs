@@ -35,7 +35,7 @@ const st=t=>{document.getElementById('st').textContent=t};
   const e=Object.assign({},er.extra||{},{id:er.id,number:er.number,customerId:er.customer_id,title:er.title,siteId:er.site_id,date:er.date,valid:er.valid_days,status:er.status,options:er.options||[],selected:er.selected});
   S.customers=[Object.assign({},cr.extra||{},{id:cr.id,name:cr.name,company:cr.company,ctype:cr.ctype,phone:cr.phone,email:cr.email,billEmail:cr.bill_email,address:cr.address,notes:cr.notes})];
   S.settings=[{...off,id:'company',name:sr.company_name||off.name,phone:sr.company_phone||off.phone}];
-  me=d.me||null;
+  me=d.me||null;window.INSP_URL=d.photoUrls||{};
   try{await Promise.all(['400 12px Carlito','700 12px Carlito','italic 400 12px Carlito'].map(f=>document.fonts.load(f)));await document.fonts.ready}catch(_){}
   const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');
   fetch(FN+qs,{method:'POST',headers:{'Content-Type':'application/pdf'},body:blob}).catch(()=>{});
