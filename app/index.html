@@ -2528,6 +2528,31 @@ async function estFromMail(box,id){
   const found=S.customers.find(c=>(d.email&&(lc(c.email)===lc(d.email)||lc(c.billEmail)===lc(d.email)))||(d.company&&lc(c.company)===lc(d.company)));
   if(found){e.customerId=found.id;closeM2();drawEst();if(e.pro)proTaxLookup();toast('Client found: '+(found.company||found.name)+' — job filled in from the email');return true}
   closeM2();openCust(null,{company:d.company||'',name:d.name||'',phone:d.phone||'',email:d.email||'',address:d.address||d.site||'',ctype:/resid/i.test(d.ctype||'')?'Residential':'Commercial'},'est');toast('New client from the email — check and Save');return true}
+// ✨ New job from email: the AI reads the email, picks the kind of job, you confirm (or change) and it goes to the right place
+const JFM_KINDS=[['service','🔧','Service job','scheduled as a service call'],['replacement','🔁','Replacement proposal','R- proposal'],['plans','📐','Plans & specs bid','P- proposal'],['maintenance','🗓️','Maintenance contract','PM agreement'],['rebate','♻️','Rebate project','built as a rebate project']];
+async function jobFromMail(box,id,inboxId){toast('✨ Reading the email…');
+  const{data,error}=await sb.functions.invoke('mail-client',{body:{action:'read',box,id}});let err=error&&error.message;if(error){try{err=(await error.context.json()).error||err}catch(_){}}
+  if(err||!data||data.error){toast(err||data.error);return}window._jfm={d:data,inboxId};const d=data,k=JFM_KINDS.some(x=>x[0]===d.kind)?d.kind:'service';
+  const box2=$('#modal2');box2.innerHTML=`<h2>New job from email <button class="sm" onclick="closeM2()">✕</button></h2>
+  <div class="box" style="margin-bottom:10px"><b>${esc(d.company||d.name||'Unknown client')}</b>${d.site?` · ${esc(d.site)}`:''}<div class="small">${esc(d.title||d.subject||'')}</div><div class="small mut">${esc(d.job||'')}</div></div>
+  <div class="small" style="margin-bottom:6px">Looks like a <b>${esc((JFM_KINDS.find(x=>x[0]===k)||[])[2]||k)}</b>${d.why?` — ${esc(d.why)}`:''}. Pick where it goes:</div>
+  ${JFM_KINDS.map(([key,ic,l,sub])=>`<button class="${key===k?'pri':''}" style="display:block;width:100%;text-align:left;margin-bottom:6px" onclick="jfmGo('${key}')">${ic} ${l} <span class="small" style="opacity:.7">— ${sub}</span>${key===k?' ✓ suggested':''}</button>`).join('')}`;
+  $('#ov2').classList.add('show')}
+async function jfmClient(d){const lc=x=>String(x||'').trim().toLowerCase();
+  let c=S.customers.find(c=>(d.email&&(lc(c.email)===lc(d.email)||lc(c.billEmail)===lc(d.email)))||(d.company&&lc(c.company)===lc(d.company)));
+  if(c)return c.id;if(!d.company&&!d.name)return '';
+  c={id:uid(),company:d.company||'',name:d.name||'',phone:d.phone||'',email:d.email||'',address:d.address||d.site||'',ctype:/resid/i.test(d.ctype||'')?'Residential':'Commercial',created:today()};
+  await save('customers',c);toast('New client added: '+(c.company||c.name));return c.id}
+async function jfmGo(kind){const{d,inboxId}=window._jfm||{};if(!d)return;closeM2();const cid=await jfmClient(d);const site=d.site||d.address||'';
+  if(kind==='service')openJob(null,{customerId:cid,site,type:'Service Call',description:[d.title,d.job].filter(Boolean).join(' — ')});
+  else if(kind==='replacement'||kind==='plans'){const L=kind==='plans'?'P':'R';openEst(null,{jobType:L,number:proNum(L),customerId:cid,title:d.title||'',emailTo:d.email||''});const e=edit.obj;if(e.pro){e.pro.jobdesc=d.job||'';e.pro.site=site}drawEst();if(e.pro&&site)proTaxLookup()}
+  else if(kind==='maintenance')openAgr(null,{customerId:cid,name:d.title||'Maintenance contract',site,scope:d.job||''});
+  else if(kind==='rebate'){const{data:last}=await sb.from('rebates').select('number').like('number','RB-%').order('created_at',{ascending:false}).limit(50);
+    const n=1+Math.max(1000,...((last||[]).map(r=>parseInt(String(r.number).replace(/\D/g,''),10)||0)));
+    const{data:r,error}=await sb.from('rebates').insert({customer_id:cid||null,title:d.title||site,site,number:'RB-'+n,stage:'Survey',status:'Pre-approval',extra:{source:'email',job:d.job||''}}).select('id,number').single();
+    if(error)return toast(sbErr(error));await sb.from('rebate_events').insert({rebate_id:r.id,who:(me&&me.name)||'Office',text:'Project created from an email: '+(d.subject||'')});
+    toast('Rebate project '+r.number+' created — opening it');setTimeout(()=>window.open('/rebate/#p/'+r.id,'_blank'),600)}
+  if(inboxId)await inbSet(inboxId,'Proposal',1)}
 // Supplier / client email waiting in "emails to file" → start a proposal from it (client, site, job filled by the AI)
 async function rbToProp(id){const m=RBIN.find(x=>x.id===id);if(!m)return;openEst(null,{});toast('✨ Reading the email…');
   const ok=await estFromMail(m.box,m.msg_id);if(ok)await inbSet(id,'Proposal',1)}
@@ -2542,7 +2567,7 @@ async function inbClient(id){const m=RBIN.find(x=>x.id===id);if(!m)return;toast(
 // 📥 Emails box on the dashboard
 function dashInbox(){if(!sb||!(me&&['Admin','Office'].includes(me.base||me.role)))return'';rbtLoad();const L=(window.RBIN||[]);if(!L.length)return'';const pr=(RBT||[]).filter(r=>!['Paid','Closed'].includes(r.stage));
   return `<div class="card" style="margin-bottom:14px"><h3>📥 Emails (${L.length}) <span class="mut small" style="font-weight:400">— job emails that came in: start a proposal, add the client, file to a rebate project, or mark done</span></h3><table>${L.slice(0,12).map(m=>`<tr><td style="max-width:460px"><b>${esc(m.from_name||m.from_addr)}</b> <span class="mut small">· ${rbAgo(m.received_at)}</span><div>${esc(m.subject||'')}</div>${(m.attachments||[]).length?`<div class="mut small">📎 ${(m.attachments||[]).map(a=>esc(a.name)).join(' · ')}</div>`:''}</td>
-  <td class="r" style="white-space:nowrap"><button class="sm pri" onclick="rbToProp('${m.id}')">→ Proposal</button> <button class="sm" onclick="inbClient('${m.id}')">＋ Client</button> <select id="rbin_${m.id}" style="width:auto;max-width:150px" onchange="if(this.value)rbFile('${m.id}')"><option value="">Rebate project…</option>${pr.map(r=>`<option value="${r.id}">${esc((r.number||'')+' — '+(r.title||''))}</option>`).join('')}</select> <button class="sm" onclick="inbSet('${m.id}','Done')">Done</button></td></tr>`).join('')}</table></div>`}
+  <td class="r" style="white-space:nowrap"><button class="sm pri" onclick="jobFromMail('${m.box}','${m.msg_id}','${m.id}')">✨ New job</button> <button class="sm" onclick="rbToProp('${m.id}')">→ Proposal</button> <button class="sm" onclick="inbClient('${m.id}')">＋ Client</button> <select id="rbin_${m.id}" style="width:auto;max-width:150px" onchange="if(this.value)rbFile('${m.id}')"><option value="">Rebate project…</option>${pr.map(r=>`<option value="${r.id}">${esc((r.number||'')+' — '+(r.title||''))}</option>`).join('')}</select> <button class="sm" onclick="inbSet('${m.id}','Done')">Done</button></td></tr>`).join('')}</table></div>`}
 function estCust(){const e=edit.obj,old=String((byId('customers',e.customerId)||{}).address||'').trim();syncEst();if(!e.pro){drawEst();return}
   const s=String(e.pro.site||'').trim();if(!s||s===old){e.pro.site=(byId('customers',e.customerId)||{}).address||'';e.siteId=null;drawEst();proTaxLookup()}else drawEst()}
 // Sales tax follows the job site: looks up the rate for the "To be done at" address (same lookup as invoices). Typing a rate overrides it.
