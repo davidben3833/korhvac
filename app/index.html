@@ -1275,8 +1275,8 @@ function vDash(){
   <div class="kpis">
    <div class="card kpi"><div class="l">Jobs Today</div><div class="v">${todays.length}</div><div class="s">${todays.filter(j=>j.status==='Completed').length} completed</div></div>
    <div class="card kpi"><div class="l">Open Jobs</div><div class="v">${open.length}</div><div class="s">${unsched.length} need scheduling</div></div>
-   <div class="card kpi"><div class="l">Receivables</div><div class="v">${money(arAmt)}</div><div class="s" style="color:${overdue.length?'var(--bad)':''}">${ar.length} open · ${overdue.length} overdue</div></div>
-   <div class="card kpi"><div class="l">Collected (Month)</div><div class="v">${money(coll)}</div><div class="s">payments received</div></div>
+${can('invoices')?`   <div class="card kpi"><div class="l">Receivables</div><div class="v">${money(arAmt)}</div><div class="s" style="color:${overdue.length?'var(--bad)':''}">${ar.length} open · ${overdue.length} overdue</div></div>
+   <div class="card kpi"><div class="l">Collected (Month)</div><div class="v">${money(coll)}</div><div class="s">payments received</div></div>`:''}
    <div class="card kpi"><div class="l">Open Proposals</div><div class="v">${money(pendAmt)}</div><div class="s">${pend.length} pending · ${fu.length} follow-ups</div></div>
    <div class="card kpi"><div class="l">Rebates Pending</div><div class="v">${money(rb.reduce((a,r)=>a+(+r.amount||0),0))}</div><div class="s">${rb.length} in process</div></div>
   </div>
