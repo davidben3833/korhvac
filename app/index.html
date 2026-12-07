@@ -2466,7 +2466,14 @@ async function projOpen(key){const p=projAll().find(x=>x.key===key);if(!p)return
   document.querySelectorAll('.projFiles').forEach(d=>projFilesDraw(d.dataset.k))}
 async function projFilesDraw(key){const box=document.querySelector(`.projFiles[data-k="${key}"]`);if(!box||!sb)return;const{data,error}=await sb.storage.from('estimate-files').list('projects/'+key,{limit:200,sortBy:{column:'created_at',order:'desc'}});
   if(error){box.textContent=error.message;return}const F=(data||[]).filter(x=>x.name&&x.id);if(!F.length){box.innerHTML='No files yet';return}
-  box.innerHTML=`<table>${F.map(x=>`<tr><td class="click" onclick="projView('${key}','${encodeURIComponent(x.name)}')">📄 <b>${esc(x.name.replace(/^\d{13}-/,''))}</b></td><td>${fdate((x.created_at||'').slice(0,10))}</td><td class="r"><button class="sm" onclick="projView('${key}','${encodeURIComponent(x.name)}')">View</button> <button class="sm" onclick="projDel('${key}','${encodeURIComponent(x.name)}')">Delete</button></td></tr>`).join('')}</table>`}
+  box.innerHTML=`<table>${F.map(x=>`<tr draggable="true" data-drag="estimate-files::projects/${key}/${esc(x.name)}" data-dname="${esc(x.name.replace(/^\d{13}-/,''))}" title="Drag into a folder on your computer" style="cursor:grab"><td class="click" onclick="projView('${key}','${encodeURIComponent(x.name)}')">📄 <b>${esc(x.name.replace(/^\d{13}-/,''))}</b></td><td>${fdate((x.created_at||'').slice(0,10))}</td><td class="r"><button class="sm" onclick="projView('${key}','${encodeURIComponent(x.name)}')">View</button> <button class="sm" onclick="projDel('${key}','${encodeURIComponent(x.name)}')">Delete</button></td></tr>`).join('')}</table>`;dragPrep()}
+/* Drag stored files out into a folder (Chrome & Edge). data-drag="bucket::path"; links are fetched when the list shows. */
+const DRAG_URL={};
+async function dragPrep(){const by={};document.querySelectorAll('[data-drag*="::"]').forEach(el=>{const[b,...r]=el.dataset.drag.split('::');const p=r.join('::');if(!DRAG_URL[el.dataset.drag])(by[b]=by[b]||new Set()).add(p)});
+  for(const[b,set]of Object.entries(by)){const ps=[...set];for(let i=0;i<ps.length;i+=100){const{data}=await sb.storage.from(b).createSignedUrls(ps.slice(i,i+100),3600);(data||[]).forEach(d=>{if(d.signedUrl)DRAG_URL[b+'::'+d.path]=d.signedUrl})}}}
+document.addEventListener('dragstart',e=>{const el=e.target&&e.target.closest&&e.target.closest('[data-drag]');if(!el||!e.dataTransfer)return;
+  const u=/^(https?|blob):/i.test(el.dataset.drag)?el.dataset.drag:DRAG_URL[el.dataset.drag];if(!u){e.preventDefault();dragPrep();toast('Getting the file ready — try the drag again in a second');return}
+  const n=(el.dataset.dname||'file').replace(/[:\\/]/g,'-');e.dataTransfer.effectAllowed='copy';e.dataTransfer.setData('DownloadURL',`application/octet-stream:${n}:${u}`);e.dataTransfer.setData('text/uri-list',u)});
 async function projUpload(key,files){for(const f of files){const nm=Date.now()+'-'+f.name.replace(/[^\w.\- ()]+/g,'_');const{error}=await sb.storage.from('estimate-files').upload(`projects/${key}/${nm}`,f,{contentType:f.type||'application/octet-stream'});if(error){toast('Upload failed: '+error.message);return}}toast('Added');projFilesDraw(key);projSP(key,null,true)}
 // 📂 SharePoint: mirror this folder into KOR HVAC SharePoint (Jobs/<address>/<project>) and open it; uploads are copied automatically
 async function projSP(key,btn,quiet){if(!sb)return;const o=btn&&btn.textContent;if(btn){btn.disabled=true;btn.textContent='📂 Copying…'}
@@ -3364,5 +3371,6 @@ function delRec(col,id){if(['jobs','customers','estimates','invoices'].includes(
 
 route();init();
 </script>
+<script src="/dnd.js?v=1"></script>
 </body>
 </html>
