@@ -3,33 +3,67 @@
 <title>Pay invoice · KOR HVAC</title><link rel="icon" href="/favicon.svg"><meta name="robots" content="noindex">
 <style>
 body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f6f9;color:#1b2430}
-.w{max-width:520px;margin:0 auto;padding:28px 16px}
-.logo{font-weight:800;font-size:22px;letter-spacing:.5px;margin-bottom:18px}.logo span{color:#e4572e}
-.card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:22px}
-h1{font-size:20px;margin:0 0 4px}.mut{color:#6b7684;font-size:14px}
+.w{max-width:560px;margin:0 auto;padding:28px 16px}
+.logo{font-weight:800;font-size:22px;letter-spacing:.5px;margin-bottom:18px}
+.card{background:#fff;border-radius:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);padding:22px;margin-bottom:14px}
+h1{font-size:20px;margin:0 0 4px}h2{font-size:16px;margin:0 0 10px}.mut{color:#6b7684;font-size:14px}
 table{width:100%;border-collapse:collapse;margin:16px 0;font-size:14px}td{padding:7px 0;border-bottom:1px solid #eef0f3;vertical-align:top}td.r{text-align:right;white-space:nowrap}
 .tot{display:flex;justify-content:space-between;font-size:15px;margin-top:6px}.big{font-size:26px;font-weight:800}
-button{width:100%;margin-top:18px;padding:15px;border:0;border-radius:10px;background:#1b2430;color:#fff;font-size:17px;font-weight:700;cursor:pointer}button:disabled{opacity:.5}
+button{width:100%;margin-top:14px;padding:15px;border:0;border-radius:10px;background:#1b2430;color:#fff;font-size:17px;font-weight:700;cursor:pointer}button:disabled{opacity:.5}
 .ok{background:#e7f6ee;color:#1f7a45;border-radius:10px;padding:14px;margin-top:14px;font-weight:600}.err{background:#fde8e8;color:#9b1c1c;border-radius:10px;padding:14px;margin-top:14px}
 .small{font-size:12px;color:#8a94a3;margin-top:14px;text-align:center}
-</style></head><body><div class="w"><div class="logo">KOR <span>HVAC</span></div><div class="card" id="c"><div class="mut">Loading invoice…</div></div>
-<div class="small">Payments are processed securely by Stripe. KOR HVAC never sees your card or bank details.</div></div>
+.zelle{display:flex;gap:16px;align-items:center}.zelle img{width:150px;height:auto;flex:none}
+.bank{white-space:pre-wrap;font-size:14px;background:#f7f8fa;border-radius:8px;padding:12px;line-height:1.5}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}input,select,textarea{width:100%;box-sizing:border-box;padding:11px;border:1px solid #d5dae1;border-radius:8px;font-size:16px;font-family:inherit}
+.row{display:flex;gap:10px}.row>div{flex:1}
+@media(max-width:420px){.zelle{flex-direction:column;align-items:flex-start}}
+</style></head><body><div class="w"><div class="logo">KOR HVAC</div><div id="c"><div class="card mut">Loading invoice…</div></div>
+<div class="small">KOR HVAC will never change its banking instructions by email. If in doubt, call our office.</div></div>
 <script>
 const FN='https://bljdqwbbcfgouuekcqxl.supabase.co/functions/v1/stripe-pay';
 const q=new URLSearchParams(location.search),t=q.get('t')||'';
 const $=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const money=n=>(+n||0).toLocaleString('en-US',{style:'currency',currency:'USD'});
 const call=b=>fetch(FN,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:t,...b})}).then(r=>r.json());
-(async()=>{const d=await call({action:'view'}).catch(()=>({error:'Could not load the invoice'}));
- if(d.error){$('#c').innerHTML=`<div class="err">${esc(d.error)}</div>`;return}
- const paidNow=q.get('paid')==='1';
- $('#c').innerHTML=`<h1>Invoice ${esc(d.number)}</h1><div class="mut">${esc(d.customer)}${d.due?' · due '+esc(new Date(d.due+'T12:00').toLocaleDateString()):''}</div>
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let D=null;
+async function load(){
+ const d=await call({action:'view'}).catch(()=>({error:'Could not load the invoice'}));D=d;
+ if(d.error){$('#c').innerHTML=`<div class="card err">${esc(d.error)}</div>`;return}
+ const paidNow=q.get('paid')==='1',sub=(d.items||[]).reduce((a,i)=>a+(+i.qty||0)*(+i.price||0),0);
+ let h=`<div class="card"><h1>Invoice ${esc(d.number)}</h1><div class="mut">${esc(d.customer)}${d.due?' · due '+esc(new Date(d.due+'T12:00').toLocaleDateString()):''}</div>
   <table>${(d.items||[]).map(i=>`<tr><td>${esc(i.desc)}${+i.qty!==1?` <span class="mut">× ${esc(i.qty)}</span>`:''}</td><td class="r">${money((+i.qty||0)*(+i.price||0))}</td></tr>`).join('')}</table>
-  ${d.tax_label==='exempt'?`<div class="tot"><span>Sales tax</span><span>exempt</span></div>`:''}${+d.tax_rate?`<div class="tot"><span>Sales tax (${esc(d.tax_rate)}%${d.tax_label?' · '+esc(d.tax_label):''})</span><span>${money(d.total-(d.items||[]).reduce((a,i)=>a+(+i.qty||0)*(+i.price||0),0))}</span></div>`:''}
+  <div class="tot"><span>Subtotal</span><span>${money(sub)}</span></div>
+  ${d.tax_label==='exempt'?`<div class="tot"><span>Sales tax</span><span>exempt</span></div>`:''}${+d.tax_rate?`<div class="tot"><span>Sales tax (${esc(d.tax_rate)}%${d.tax_label?' · '+esc(d.tax_label):''})</span><span>${money(d.total-sub)}</span></div>`:''}
   <div class="tot"><span>Total</span><span>${money(d.total)}</span></div>${d.paid?`<div class="tot"><span>Paid</span><span>− ${money(d.paid)}</span></div>`:''}
   <div class="tot" style="margin-top:12px"><span style="font-weight:700">Balance due</span><span class="big">${money(d.balance)}</span></div>
-  ${paidNow?`<div class="ok">✓ Thank you! Your payment was received${d.balance>0?' — bank (ACH) payments show here once they clear, usually in 2–4 business days':''}.</div>`:''}
-  ${d.balance>0&&!paidNow?`<button id="bank" data-m="bank">Pay ${money(d.balance)} by bank account (ACH) — no fee</button>
-   <button id="card" data-m="card" style="background:#fff;color:#1b2430;border:2px solid #1b2430">Pay ${money(d.balance+(+d.card_fee||0))} by credit/debit card${+d.card_fee?`<div style="font-size:13px;font-weight:500;margin-top:3px">includes ${esc(d.card_fee_pct)}% card processing fee (${money(d.card_fee)})</div>`:''}</button>`:d.balance<=0?'<div class="ok">✓ This invoice is paid in full. Thank you!</div>':''}<div id="m"></div>`;
- document.querySelectorAll('button[data-m]').forEach(b=>b.onclick=async()=>{const h=b.innerHTML;document.querySelectorAll('button[data-m]').forEach(x=>x.disabled=true);b.textContent='Opening secure checkout…';const r=await call({action:'checkout',method:b.dataset.m}).catch(()=>({error:'Something went wrong — please try again'}));if(r.url)location.href=r.url;else{$('#m').innerHTML=`<div class="err">${esc(r.error)}</div>`;document.querySelectorAll('button[data-m]').forEach(x=>x.disabled=false);b.innerHTML=h}})})();
+  ${paidNow?`<div class="ok">✓ Thank you! Your payment was received.</div>`:''}${d.balance<=0?'<div class="ok">✓ This invoice is paid in full. Thank you!</div>':''}</div>`;
+ if(d.balance>0){
+  h+=`<div class="card"><h2>Pay with Zelle — fastest</h2><div class="zelle"><img src="${esc(d.zelle.qr)}" alt="Zelle QR code"><div class="mut">Scan with your bank app, or send to<br><b style="color:#1b2430;font-size:16px">${esc(d.zelle.email)}</b><br>(${esc(d.zelle.name)})<br><br>Put <b style="color:#1b2430">${esc(d.number)}</b> in the memo.</div></div></div>`;
+  h+=`<div class="card"><h2>Pay by bank transfer (ACH or wire)</h2>${d.remit?`<div class="bank">${esc(d.remit)}</div>`:`<div class="mut">Call us${d.phone?' at '+esc(d.phone):''} for our bank details.</div>`}<div class="mut" style="margin-top:8px">Include invoice <b>${esc(d.number)}</b> with your payment.</div></div>`;
+  if(d.online)h+=`<div class="card"><h2>Pay online</h2><button data-m="bank">Pay ${money(d.balance)} by bank account (ACH)</button><button data-m="card" style="background:#fff;color:#1b2430;border:2px solid #1b2430">Pay by card${+d.card_fee?` (+${esc(d.card_fee_pct)}% fee)`:''}</button><div id="m"></div></div>`;
+ }
+ const pr=d.proofs||[];
+ h+=`<div class="card"><h2>Already paid? Send us your confirmation</h2><div class="mut">Upload a screenshot or PDF of your Zelle, ACH or wire confirmation so we can match it to this invoice.</div>
+  ${pr.length?`<div style="margin-top:10px">${pr.map(p=>`<div class="ok" style="margin-top:6px;font-weight:500">✓ ${esc(p.method)} ${money(p.amount)} — sent ${esc(new Date(p.at).toLocaleDateString())} · ${esc(p.status)}</div>`).join('')}</div>`:''}
+  <form id="pf"><div class="row"><div><label>Paid by</label><select id="p_m"><option>Zelle</option><option>ACH</option><option>Wire</option><option>Check</option><option>Other</option></select></div><div><label>Amount</label><input id="p_a" type="number" step="0.01" min="0" inputmode="decimal" value="${d.balance>0?d.balance.toFixed(2):''}"></div></div>
+  <div class="row"><div><label>Date paid</label><input id="p_d" type="date" value="${today()}"></div><div><label>Confirmation # (optional)</label><input id="p_r" maxlength="60"></div></div>
+  <label>Your name</label><input id="p_n" maxlength="120" autocomplete="name">
+  <label>Confirmation file (photo or PDF)</label><input id="p_f" type="file" accept="image/*,application/pdf">
+  <label>Note (optional)</label><textarea id="p_t" rows="2" maxlength="500"></textarea>
+  <button type="submit" id="p_b">Send confirmation</button><div id="pm"></div></form></div>`;
+ $('#c').innerHTML=h;
+ document.querySelectorAll('button[data-m]').forEach(b=>b.onclick=async()=>{const x=b.innerHTML;b.disabled=true;b.textContent='Opening secure checkout…';const r=await call({action:'checkout',method:b.dataset.m}).catch(()=>({error:'Something went wrong — please try again'}));if(r.url)location.href=r.url;else{$('#m').innerHTML=`<div class="err">${esc(r.error)}</div>`;b.disabled=false;b.innerHTML=x}});
+ $('#pf').onsubmit=send;
+}
+async function send(e){e.preventDefault();const f=$('#p_f').files[0],msg=m=>$('#pm').innerHTML=m;
+ if(!f)return msg('<div class="err">Please choose the confirmation file.</div>');
+ if(f.size>10*1024*1024)return msg('<div class="err">File is too big (10 MB max). A screenshot works best.</div>');
+ let type=f.type;if(!type&&/\.heic$/i.test(f.name))type='image/heic';
+ const b=$('#p_b');b.disabled=true;b.textContent='Sending…';
+ const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=rej;r.readAsDataURL(f)}).catch(()=>'');
+ const r=await call({action:'proof',type,file:b64,method:$('#p_m').value,amount:$('#p_a').value,date:$('#p_d').value,ref:$('#p_r').value,name:$('#p_n').value,note:$('#p_t').value}).catch(()=>({error:'Something went wrong — please try again'}));
+ if(r.ok){await load();$('#c').insertAdjacentHTML('beforeend','<div class="card ok">✓ Thank you! We received your confirmation and will apply it to this invoice.</div>');window.scrollTo(0,document.body.scrollHeight)}
+ else{msg(`<div class="err">${esc(r.error||'Could not send')}</div>`);b.disabled=false;b.textContent='Send confirmation'}}
+load();
 </script></body></html>
