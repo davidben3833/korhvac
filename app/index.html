@@ -2341,8 +2341,10 @@ async function unitDesc(i,btn){const u=edit.obj.pro.units[i];const box=el('pp_un
     if(error){let m=error.message;try{m=(await error.context.json()).error||m}catch(_){}throw new Error(m)}
     u.notes_prev=u.notes||'';u.notes=data.description;await proUnitsDraw();toast('Description written — edit it if needed, then Save')}
   catch(err){toast('AI: '+(err.message||err))}btn.disabled=false;btn.textContent='✨ Write description'}
-async function unitToEquip(i){const e=edit.obj,u=e.pro.units[i];const q={id:uid(),customerId:e.customerId,tag:u.tag||'',type:u.type||'',make:u.make||'',model:u.model||'',serial:u.serial||'',capacity:u.capacity||'',refrigerant:u.refrigerant||'',location:u.mounting||'',notes:[u.voltage&&'Voltage '+u.voltage,u.fuel,u.mfg_year&&'Year '+u.mfg_year].filter(Boolean).join(' · ')};
-  try{await save('equipment',q);u.equipmentId=q.id;proUnitsDraw();toast('Saved to customer equipment')}catch(_){}}
+async function unitToEquip(i){unitKeepText();const e=edit.obj,u=e.pro.units[i];const addr=String(e.pro.site||'').trim(),norm=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  let site=e.siteId||'';if(!site&&addr){const m=S.sites.find(x=>x.customerId===e.customerId&&norm(x.address)&&(norm(addr).startsWith(norm(x.address).slice(0,14))||norm(x.address).startsWith(norm(addr).slice(0,14))));if(m)site=m.id}
+  const q={id:uid(),customerId:e.customerId,siteId:site||'',tag:u.tag||'',type:u.type||'',make:u.make||'',model:u.model||'',serial:u.serial||'',capacity:u.capacity||'',refrigerant:u.refrigerant||'',location:[u.room,u.mounting].filter(Boolean).join(' · '),notes:[!site&&addr&&'Site: '+addr,u.voltage&&'Voltage '+u.voltage,u.fuel,u.mfg_year&&'Year '+u.mfg_year].filter(Boolean).join(' · ')};
+  try{await save('equipment',q);u.equipmentId=q.id;proUnitsDraw();toast('Saved to customer equipment'+(site?'':' (address kept in notes — no saved site matched)'))}catch(_){}}
 const unitLine=u=>[u.tag&&u.tag+':',[u.make,u.model].filter(Boolean).join(' '),u.capacity,u.type,u.serial&&'S/N '+u.serial,u.mounting].filter(Boolean).join(', ').replace(':,',':');
 
 function proSection(){const e=edit.obj,p={...PRO_DEF,...e.pro},c=byId('customers',e.customerId)||{};
