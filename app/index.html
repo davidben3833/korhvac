@@ -2274,8 +2274,9 @@ const ubk=p=>p.startsWith('jp:')?['job-photos',p.slice(3)]:['estimate-files',p];
 // the full photo is only fetched when it is opened. Missing small copies are made the first time a unit is opened.
 const UFULL={},UTHMISS=new Set();const thumbKey=p=>'thumbs/'+ubk(p)[0]+'/'+ubk(p)[1];
 async function unitThumbs(paths){const need=[...new Set(paths)].filter(p=>!UTHUMB[p]);if(!need.length||!sb)return;
-  const miss=[];for(let a=0;a<need.length;a+=100){const part=need.slice(a,a+100);const{data}=await sb.storage.from('estimate-files').createSignedUrls(part.map(thumbKey),3600);
-    part.forEach((p,k)=>{const x=(data||[])[k];if(x&&x.signedUrl&&!x.error)UTHUMB[p]=x.signedUrl;else miss.push(p)})}
+  const miss=[];for(let a=0;a<need.length;a+=100){const part=need.slice(a,a+100);let have=new Set();try{const{data:ex}=await sb.rpc('thumbs_exist',{p_paths:part.map(thumbKey)});have=new Set(ex||[])}catch(_){}
+    const got=part.filter(p=>have.has(thumbKey(p)));part.filter(p=>!have.has(thumbKey(p))).forEach(p=>miss.push(p));
+    if(got.length){const{data}=await sb.storage.from('estimate-files').createSignedUrls(got.map(thumbKey),3600);got.forEach((p,k)=>{const x=(data||[])[k];if(x&&x.signedUrl)UTHUMB[p]=x.signedUrl;else miss.push(p)})}}
   for(const bk of ['estimate-files','job-photos']){const ps=miss.filter(p=>ubk(p)[0]===bk);if(!ps.length)continue;const{data}=await sb.storage.from(bk).createSignedUrls(ps.map(p=>ubk(p)[1]),3600);(data||[]).forEach((x,k)=>{if(x.signedUrl){UTHUMB[ps[k]]=UFULL[ps[k]]=x.signedUrl;UTHMISS.add(ps[k])}})}}
 async function fullUrl(p){if(UFULL[p])return UFULL[p];const[bk,pp]=ubk(p);const{data}=await sb.storage.from(bk).createSignedUrl(pp,3600);return UFULL[p]=(data&&data.signedUrl)||UTHUMB[p]}
 function smallJpeg(blob,max=480){return new Promise((res,rej)=>{const url=URL.createObjectURL(blob),im=new Image();im.onload=()=>{const r=Math.min(1,max/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*r);c.height=Math.round(im.height*r);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);c.toBlob(b=>b?res(b):rej(new Error('resize')),'image/jpeg',.72)};im.onerror=()=>{URL.revokeObjectURL(url);rej(new Error('image'))};im.src=url})}
