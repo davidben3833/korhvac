@@ -1632,7 +1632,8 @@ async function billDo(jobId,mode){const pct=+((document.getElementById('bn_pct')
 async function jobToInv(){syncJob();const j=finishJob(edit.obj);if(!j.customerId){toast('Pick a customer');return}applyLabor(j);
   fillPrices(j.items);const miss=j.items.filter(i=>i.needsPrice&&!(+i.price));if(miss.length){drawJob();toast(miss.length+' part(s) still need a price — type it in, or set it in the Pricebook');return}
   const inv={id:uid(),number:nextNum('invoices','INV-',5001),customerId:j.customerId,jobId:j.id,jobNumber:j.number,site:j.site,po:j.po,items:JSON.parse(JSON.stringify(j.items)),taxRate:company().taxRate||'0',taxMode:isInstallType(j.type)?'capital':'taxable',status:'Open',date:today(),due:addDays(today(),+(company().terms||30)),notes:j.description||'',payments:[]};
-  toast('Looking up sales tax for the service address…');await applyTaxLookup(inv);
+  {const pe=j.estimateId&&byId('estimates',j.estimateId),pp=pe&&pe.pro;if(pp){if(!String(inv.site||'').trim())inv.site=String(pp.site||pp.taxSite||'').trim();if(pp.tax!==''&&pp.tax!=null&&(inv.taxMode||'taxable')==='taxable'&&!custExempt(inv.customerId)){inv.taxRate=String(pp.tax);inv.taxJur=pp.taxJur||''}}}
+  toast('Looking up sales tax for the service address…');{const keep=+inv.taxRate?{r:inv.taxRate,j:inv.taxJur}:null;const r=await applyTaxLookup(inv);if(keep&&!(r&&r.rate!=null)){inv.taxRate=keep.r;inv.taxJur=keep.j}}
   j.invoiceId=inv.id;if(!['Completed','Canceled'].includes(j.status)){j.status='Completed';j.completedAt=today()}
   try{await save('jobs',j);await save('invoices',inv);uploadInvPdf(inv);closeM();openInv(inv.id);toast('Invoice '+inv.number+' created')}catch(e){}}
 function notifyJob(kind){syncJob();const j=edit.obj,c=byId('customers',j.customerId)||{},co=company(),t=byId('techs',j.techId);const nm=co.name||'our team';
