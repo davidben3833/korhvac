@@ -105,12 +105,13 @@ function proDoc(e){const c=byId('customers',e.customerId)||{},co=company(),p={..
   ${proTerms(e,co,priceTxt)}
   <div class="ack"><b>Purchaser Acknowledgment</b><div class="tc" style="margin-top:6px">By signing below, the Purchaser acknowledges receipt of this proposal, accepts the terms and conditions set forth herein, and authorizes ${esc(L)} to proceed with the work described above.</div>
   <div class="sig">${[['Contractor',L],['Purchaser',c.company||c.name||'']].map(([h,nm])=>`<div><div class="h">${h}</div><div class="v"></div><div class="c">Signature</div><div class="v">${esc(nm)}</div><div class="c">Printed Name</div><div class="v"></div><div class="c">Title</div><div class="v"></div><div class="c">Date</div></div>`).join('')}</div></div></div>`}
+const isSvc=e=>{const m=/^([A-Z])-\d{2}-/.exec((e&&e.number)||'');return (m?m[1]:(e&&e.jobType))==='S'};
 function proFooter(co){return{a:'Contractor’s Initials ____ Purchaser’s Initials _____',b:'© All rights reserved to '+String(co.legalName||co.name||'KOR HVAC LLC').toUpperCase()+' '+String(co.address||'').replace(/\n/g,', ').toUpperCase()}}
 let PDF_Q=.92;
 let PDF_S=2;
 const PDF_LITE=()=>({image:{type:'jpeg',quality:PDF_Q},html2canvas:{scale:PDF_S,backgroundColor:'#ffffff',useCORS:true,scrollX:0,scrollY:0}});
 async function proPdfDoc(e){const f=proFooter(company());
-  if(typeof unitThumbs==='function'){const ps=((e.pro||{}).units||[]).filter(u=>u.inspect).flatMap(u=>(u.photos||[]).slice(0,4));if(ps.length)try{await unitThumbs(ps)}catch(_){}}
+  if(typeof unitThumbs==='function'){const ps=((e.pro||{}).units||[]).filter(u=>u.inspect).flatMap(u=>(u.photos||[]));if(ps.length)try{await unitThumbs(ps)}catch(_){}}
   if(!window.html2pdf){try{await loadJs(new URL('html2pdf.bundle.min.js',location.href).href)}catch(_){await loadJs('https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.2/dist/html2pdf.bundle.min.js')}}
   const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:740px;background:#fff';box.innerHTML=`<style>${PRO_CSS}</style><div style="background:#fff">${proDoc(e).replace(INV_LOGO,`<img src="${INV_LOGO_PNG}" style="height:62px;width:auto;display:block">`)}</div>`;document.body.appendChild(box);
   try{const w=html2pdf().set({margin:[12,13,22,13],filename:`Proposal ${e.number}${e.title?' - '+e.title.replace(/[\\/:*?"<>|]/g,''):''}.pdf`,...PDF_LITE(),jsPDF:{unit:'mm',format:'letter',compress:true,orientation:'portrait'},pagebreak:{mode:['css','legacy'],avoid:['li','.price','.ack','h5','h4','.iu']}}).from(box.lastElementChild).toPdf();

@@ -6,7 +6,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'app/index.html'), 'utf8');
 const main = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes('function proDoc'));
 const ast = acorn.parse(main, { ecmaVersion: 'latest', sourceType: 'script' });
-const want = ['esc', 'fdate', 'money', 'L_', 'unitLine', 'PRO_DEF', 'PRO_EXCL', 'PRO_TERMS_STD', 'PRO_CSS', 'proCalc', 'proPayTxt', 'proTerms', 'proDoc', 'proFooter', 'PDF_Q', 'PDF_S', 'PDF_LITE', 'proPdfDoc', 'INV_LOGO_PNG', 'INV_LOGO', 'loadJs'];
+const want = ['esc', 'fdate', 'money', 'L_', 'unitLine', 'PRO_DEF', 'PRO_EXCL', 'PRO_TERMS_STD', 'PRO_CSS', 'proCalc', 'proPayTxt', 'proTerms', 'proDoc', 'isSvc', 'proFooter', 'PDF_Q', 'PDF_S', 'PDF_LITE', 'proPdfDoc', 'INV_LOGO_PNG', 'INV_LOGO', 'loadJs'];
 const out = {};
 for (const n of ast.body) {
   if (n.type === 'FunctionDeclaration' && want.includes(n.id.name)) out[n.id.name] = main.slice(n.start, n.end);
