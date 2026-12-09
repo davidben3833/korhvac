@@ -2681,6 +2681,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
     <div id="oi_${n}" style="margin-top:6px"></div></div>`).join('')}
   <div class="mfoot">${!isNew?`<button class="danger" onclick="delRec('estimates','${e.id}')">Delete</button>`:''}<span class="sp"></span>
   ${!isNew?`<button onclick="proRevise()">＋ New revision</button>`:''}
+  ${!isNew&&e.status==='Approved'?`<button onclick="estChangePrice()">💲 Change price</button><button onclick="estUndoApproval()">↩ Undo approval</button>`:''}
   ${e.pro?`<button class="pri" onclick="proPreview()">👁 Preview</button><button onclick="proPdf()">📄 Proposal PDF</button><button onclick="proPrint()">🖨 Print</button>`:''}
   ${!isNew?`<button onclick="emailEst()">✉️ Email to customer</button>`:''}
   ${!isNew&&!e.jobId?`<button onclick="estToJob()">Approve → Create Job</button>`:''}${e.jobId?`<button onclick="openJob('${e.jobId}')">View Job</button>`:''}${e.jobId&&e.status==='Approved'?`<button class="pri" onclick="closeM();billNext('${e.jobId}')">💵 ${(estBill(e)||{invs:[]}).invs.length?'Invoices ('+estBill(e).invs.map(i=>esc(i.number)).join(', ')+')':'Invoice this job'}</button>`:''}
@@ -2689,6 +2690,25 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
 function syncEst(){const e=edit.obj;proSync();grab(e,['customerId','status','number','emailTo','emailCc','title','date','followUp','valid','rebate','notes']);e.options.forEach((o,n)=>{o.name=v('on_'+n)||o.name;o.desc=v('od_'+n)})}
 function finishEst(){syncEst();const e=edit.obj;proFinish(e);e.options.forEach(o=>o.items=o.items.filter(i=>i.desc||+i.price));if(e.status==='Sent'&&!e.followUp)e.followUp=addDays(today(),3);if(e.status==='Sent'&&!e.sentAt)e.sentAt=today();if(['Approved','Declined'].includes(e.status)&&!e.closedAt)e.closedAt=today();return e}
 async function saveEst(){if(deny('estimates'))return;const e=finishEst();if(!e.customerId){toast('Pick a customer');return}e.number=String(e.number||'').trim();if(!e.number){toast('Enter a proposal number');return}if(S.estimates.some(x=>x.id!==e.id&&String(x.number).trim().toLowerCase()===e.number.toLowerCase())){toast('Proposal # '+e.number+' is already used');return}try{await save('estimates',e);closeM();toast('Proposal saved');pdfLater(JSON.parse(JSON.stringify(e)));proLearn(e).then(()=>e.pro&&save('estimates',e).catch(()=>{}))}catch(x){}}
+// 💲 Change the price of a proposal in place — no new revision. Updates the job's contract and any unpaid deposit invoice; emailing the client is optional.
+async function estChangePrice(){if(deny('estimates'))return;const e=edit.obj;const o=e.options[e.selected??0]||{};
+  const cur=(o.final!==''&&o.final!=null&&+o.final>0)?+o.final:calc(o.items||[],0).sub;
+  const raw=prompt('New price for '+e.number+' (same proposal, no new revision).\nCurrent price: '+money(cur),'');if(raw==null)return;
+  const n=Math.round(parseFloat(String(raw).replace(/[$,\s]/g,''))*100)/100;if(!(n>0)){toast('Enter a price, e.g. 18500');return}
+  if(n===cur){toast('That is already the price');return}
+  if(!confirm('Change '+e.number+' from '+money(cur)+' to '+money(n)+'?'+(e.jobId?'\nThe job and any unpaid deposit invoice will be updated too.':'')))return;
+  const{data,error}=await sb.rpc('est_change_price',{p_id:e.id,p_total:n});if(error){toast(sbErr(error));return}
+  for(let i=0;i<20;i++){const x=byId('estimates',e.id),xo=x&&x.options[x.selected??0];if(xo&&+xo.final===n)break;await new Promise(r=>setTimeout(r,250))}
+  const fresh=byId('estimates',e.id);if(fresh)pdfLater(JSON.parse(JSON.stringify(fresh)));
+  const inv=(data&&data.invoices_changed)||[],sk=(data&&data.invoices_skipped)||[];
+  toast('Price changed to '+money(n)+(inv.length?' · deposit invoice '+inv.join(', ')+' updated':'')+(sk.length?' · '+sk.join(', ')+' not changed (paid or final)':''));
+  openEst(e.id);
+  if(confirm('Email the updated proposal ('+money(n)+') to the client now?'))setTimeout(()=>emailEst(),400)}
+// ↩ Undo a client's approval (approved by mistake): back to Sent, nobody is emailed, and the job + draft deposit invoice it created are removed (old versions are kept).
+async function estUndoApproval(){if(deny('estimates'))return;const e=edit.obj;const j=e.jobId&&byId('jobs',e.jobId);
+  if(!confirm('Undo the approval on '+e.number+'?\n\nIt goes back to "Sent" — the client is NOT emailed.'+(j?'\nJob '+j.number+' and its draft invoice will be removed (they can be restored).':'')))return;
+  const{data,error}=await sb.rpc('est_undo_approval',{p_id:e.id});if(error){toast(sbErr(error));return}
+  closeM();toast('Approval undone on '+e.number+(data&&data.job_removed?' · job '+data.job_removed+' removed':'')+((data&&data.invoices_removed||[]).length?' · invoice '+data.invoices_removed.join(', ')+' removed':''))}
 async function followedUp(id){const e=byId('estimates',id);try{await save('estimates',{...e,followUp:addDays(today(),4),followUps:(e.followUps||0)+1});toast('Next follow-up in 4 days')}catch(x){}}
 // "Work completed" email is never automatic — the office clicks this to send it.
 async function jobDoneEmail(){const j=edit.obj;const c=byId('customers',j.customerId)||{};const to=c.email||c.billEmail;if(!to){toast('No email on file for this customer');return}
