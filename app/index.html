@@ -2560,11 +2560,11 @@ function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=ne
   // month view: each month shows only the proposals dated that month (pick "All months" to see everything)
   const mos=[...new Set([t.slice(0,7),...myEsts().map(e=>(e.date||'').slice(0,7)).filter(Boolean)])].sort().reverse();
   const moName=m=>new Date(m+'-15').toLocaleString('en-US',{month:'long',year:'numeric'});
-  const list=myEsts().filter(e=>(UI.estSt==='All'||e.status===UI.estSt)&&(UI.estMo==='All'||(UI.estMo==='recent'?(e.date||'')>=cut:UI.estMo==='old'?(e.date||'')<cut:(e.date||'').startsWith(UI.estMo)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const list=myEsts().filter(e=>(UI.estSt==='All'?e.status!=='Void':e.status===UI.estSt)&&(UI.estMo==='All'||(UI.estMo==='recent'?(e.date||'')>=cut:UI.estMo==='old'?(e.date||'')<cut:(e.date||'').startsWith(UI.estMo)))).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   const mcs=(S.agreements||[]).filter(a=>a.mc&&(UI.estSt==='All'?['Draft','Sent','Declined'].includes(a.status):(UI.estSt==='Approved'?a.status==='Active':a.status===UI.estSt))).sort((a,b)=>(b.date||b.start||'').localeCompare(a.date||a.start||''));
   const mcRows=mcs.length?`<div class="card" style="padding:0;overflow-x:auto;margin-bottom:12px"><table><tr><th>Contract #</th><th>Customer</th><th>Maintenance contract</th><th>Tier</th><th>Start</th><th>Status</th><th class="r">Value / yr</th></tr>${mcs.map(a=>`<tr class="click" onclick="openAgr('${a.id}')"><td><b>${esc(a.number)}</b> <span class="badge">🔧 Contract</span></td><td>${esc(custName(a.customerId))}</td><td>${esc(a.name||'')}</td><td>${esc(String(a.mc.tier||2))}</td><td>${fdate(a.start)}</td><td>${badge(a.status==='Active'?'Approved':a.status)}${agrTag(a)}</td><td class="r">${money(a.price)}</td></tr>`).join('')}</table></div>`:'';
   return `<div class="top"><h1>Proposals</h1><button class="pri" onclick="openEst()">+ New Proposal</button></div>
-  <div class="filters"><select onchange="UI.estMo=this.value;render()"><option value="recent" ${UI.estMo==='recent'?'selected':''}>Last 30 days</option><option value="old" ${UI.estMo==='old'?'selected':''}>Older than 30 days</option>${mos.map(m=>`<option value="${m}" ${UI.estMo===m?'selected':''}>${moName(m)}</option>`).join('')}<option value="All" ${UI.estMo==='All'?'selected':''}>All months</option></select><select onchange="UI.estSt=this.value;render()">${opts(['All','Draft','Sent','Approved','Declined'],UI.estSt)}</select></div>
+  <div class="filters"><select onchange="UI.estMo=this.value;render()"><option value="recent" ${UI.estMo==='recent'?'selected':''}>Last 30 days</option><option value="old" ${UI.estMo==='old'?'selected':''}>Older than 30 days</option>${mos.map(m=>`<option value="${m}" ${UI.estMo===m?'selected':''}>${moName(m)}</option>`).join('')}<option value="All" ${UI.estMo==='All'?'selected':''}>All months</option></select><select onchange="UI.estSt=this.value;render()">${opts(['All','Draft','Sent','Approved','Declined','Void'],UI.estSt)}</select></div>
   ${mcRows}
   <div class="card" style="padding:0;overflow-x:auto">${list.length?`<table><tr><th>Proposal #</th><th>Customer</th><th>Title</th><th>Options</th><th>Date</th><th>Follow-up</th><th>Status</th><th class="r">Value</th></tr>
   ${list.map(e=>`<tr class="click" onclick="openEst('${e.id}')"><td><b>${esc(e.number)}</b>${e.byTech?` <span class="badge" title="Requested by ${esc(e.techName||'tech')}">🛠️ Tech</span>`:''}</td><td>${esc(custName(e.customerId))}</td><td>${esc(e.title)}</td><td>${(e.options||[]).length}</td><td>${fdate(e.date)}</td><td>${e.status==='Sent'&&e.followUp?(e.followUp<=t?`<b style="color:var(--bad)">${fdate(e.followUp)}</b>`:fdate(e.followUp)):'—'}</td><td class="nowrap">${badge(e.status)}${estBillTag(e)}</td><td class="r">${money(estValue(e))}</td></tr>`).join('')}</table>`:'<div class="empty">No estimates</div>'}</div>`}
@@ -2682,6 +2682,7 @@ function drawEst(){const e=edit.obj,isNew=!byId('estimates',e.id);
   <div class="mfoot">${!isNew?`<button class="danger" onclick="delRec('estimates','${e.id}')">Delete</button>`:''}<span class="sp"></span>
   ${!isNew?`<button onclick="proRevise()">＋ New revision</button>`:''}
   ${!isNew&&e.status==='Approved'?`<button onclick="estChangePrice()">💲 Change price</button><button onclick="estUndoApproval()">↩ Undo approval</button>`:''}
+  ${!isNew&&e.status!=='Void'&&e.status!=='Draft'?`<button class="danger" onclick="estVoid()">⊘ Void</button>`:''}
   ${e.pro?`<button class="pri" onclick="proPreview()">👁 Preview</button><button onclick="proPdf()">📄 Proposal PDF</button><button onclick="proPrint()">🖨 Print</button>`:''}
   ${!isNew?`<button onclick="emailEst()">✉️ Email to customer</button>`:''}
   ${!isNew&&!e.jobId?`<button onclick="estToJob()">Approve → Create Job</button>`:''}${e.jobId?`<button onclick="openJob('${e.jobId}')">View Job</button>`:''}${e.jobId&&e.status==='Approved'?`<button class="pri" onclick="closeM();billNext('${e.jobId}')">💵 ${(estBill(e)||{invs:[]}).invs.length?'Invoices ('+estBill(e).invs.map(i=>esc(i.number)).join(', ')+')':'Invoice this job'}</button>`:''}
@@ -2706,9 +2707,15 @@ async function estChangePrice(){if(deny('estimates'))return;const e=edit.obj;con
   if(confirm('Email the updated proposal ('+money(n)+') to the client now?'))setTimeout(()=>emailEst(),400)}
 // ↩ Undo a client's approval (approved by mistake): back to Sent, nobody is emailed, and the job + draft deposit invoice it created are removed (old versions are kept).
 async function estUndoApproval(){if(deny('estimates'))return;const e=edit.obj;const j=e.jobId&&byId('jobs',e.jobId);
-  if(!confirm('Undo the approval on '+e.number+'?\n\nIt goes back to "Sent" — the client is NOT emailed.'+(j?'\nJob '+j.number+' and its draft invoice will be removed (they can be restored).':'')))return;
+  if(!confirm('Undo the approval on '+e.number+'?\n\nIt goes back to "Sent" — the client is NOT emailed.'+(j?'\nJob '+j.number+' will be canceled and its unpaid invoices voided (in QuickBooks too).':'')))return;
   const{data,error}=await sb.rpc('est_undo_approval',{p_id:e.id});if(error){toast(sbErr(error));return}
-  closeM();toast('Approval undone on '+e.number+(data&&data.job_removed?' · job '+data.job_removed+' removed':'')+((data&&data.invoices_removed||[]).length?' · invoice '+data.invoices_removed.join(', ')+' removed':''))}
+  closeM();toast('Approval undone on '+e.number+(data&&data.job_canceled?' · job '+data.job_canceled+' canceled':'')+((data&&data.invoices_voided||[]).length?' · invoice '+data.invoices_voided.join(', ')+' voided':''))}
+// ⊘ Void a proposal (even after approval): nobody is emailed, unpaid invoices it created are voided, its job is canceled,
+// and its QuickBooks estimate is removed — so QuickBooks only keeps proposals that really moved on to billing.
+async function estVoid(){if(deny('estimates'))return;const e=edit.obj;const j=e.jobId&&byId('jobs',e.jobId);
+  if(!confirm('Void proposal '+e.number+'?\n\nThe client is NOT emailed.'+(j?'\nJob '+j.number+' will be canceled and its unpaid invoices voided (in QuickBooks too).':'')+'\nIts estimate is removed from QuickBooks.'))return;
+  const{data,error}=await sb.rpc('est_void',{p_id:e.id});if(error){toast(sbErr(error));return}
+  closeM();toast(e.number+' voided'+(data&&data.job_canceled?' · job '+data.job_canceled+' canceled':'')+((data&&data.invoices_voided||[]).length?' · invoice '+data.invoices_voided.join(', ')+' voided':''))}
 async function followedUp(id){const e=byId('estimates',id);try{await save('estimates',{...e,followUp:addDays(today(),4),followUps:(e.followUps||0)+1});toast('Next follow-up in 4 days')}catch(x){}}
 // "Work completed" email is never automatic — the office clicks this to send it.
 async function jobDoneEmail(){const j=edit.obj;const c=byId('customers',j.customerId)||{};const to=c.email||c.billEmail;if(!to){toast('No email on file for this customer');return}
