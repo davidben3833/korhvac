@@ -2756,9 +2756,34 @@ async function estToJob(){const e=finishEst();if(!e.customerId){toast('Pick a cu
   try{await save('estimates',e);await save('jobs',j);
    if(e.rebate==='Yes'&&!S.rebates.some(r=>r.estimateId===e.id))await save('rebates',{id:uid(),customerId:e.customerId,estimateId:e.id,jobId:j.id,measure:e.title,status:'Pre-approval',created:today()});
    openJob(j.id);toast('Job '+j.number+' created'+(e.rebate==='Yes'?' + rebate record':''))}catch(x){}}
+// Send-preview screen: shows the real email before it goes out, lets you edit it and have AI check it against the proposal.
+async function estEmailPreview(e){try{await save('estimates',e)}catch(_){return}
+  $('#modal2').style.maxWidth='860px';$('#modal2').innerHTML=`<h2>Review email before sending<button class="sm" onclick="closeM2()">✕</button></h2><div class="mut small">Loading the email…</div>`;$('#ov2').classList.add('show');
+  let pv;try{const{data,error}=await sb.rpc('email_preview_estimate',{p_est:e.id});if(error)throw error;pv=data||{}}catch(err){$('#modal2').innerHTML=`<h2>Review email<button class="sm" onclick="closeM2()">✕</button></h2><p>${esc(sbErr?sbErr(err):err.message||err)}</p>`;return}
+  window.__pvEst=e;
+  $('#modal2').innerHTML=`<h2>Review email before sending — ${esc(e.number)}<button class="sm" onclick="closeM2()">✕</button></h2>
+   <div class="fg" style="grid-template-columns:1fr 1fr"><div><label>To</label><input id="pv_to" value="${esc(e.emailTo||pv.to||'')}"></div><div><label>CC</label><input id="pv_cc" value="${esc(e.emailCc||'')}" placeholder="optional"></div></div>
+   <label>Subject</label><input id="pv_subj" value="${esc(pv.subject||'')}">
+   <label>Email</label><textarea id="pv_body" rows="16" style="font-family:inherit;line-height:1.45">${esc(pv.text||'')}</textarea>
+   <div class="small mut" style="margin:4px 0 8px">From ${esc(pv.from||'')}${pv.attach?' · Attached: '+esc(pv.attach):' · The proposal PDF is attached when you send'} · Button: “${esc(pv.button_label||'View proposal')}”</div>
+   <div id="pv_ai" style="display:none;background:#f7f9fc;border-radius:8px;padding:10px;margin-bottom:8px;white-space:pre-wrap"></div>
+   <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button onclick="estEmailCheck()" id="pv_aibtn">Check with AI</button><button onclick="closeM2()">Cancel</button><button class="pri" onclick="estEmailSend()">Send</button></div>`}
+async function estEmailCheck(){const e=window.__pvEst;if(!e)return;const btn=el('pv_aibtn'),box=el('pv_ai');btn.disabled=true;btn.textContent='Checking…';box.style.display='block';box.textContent='Reading the proposal and the email…';
+  try{const c=byId('customers',e.customerId)||{};const opts=(e.options||[]).map(o=>{const k=proCalc(e,o);return `${o.name}: ${money(k.price!=null?k.price:k.raw||0)}`}).join('\n');
+    const prop=`Proposal ${e.number} — ${e.title||''}\nCustomer: ${c.company||c.name||''}\nSite: ${(e.pro&&e.pro.site)||c.address||''}\nOptions and totals:\n${opts}\nScope:\n${(e.pro&&e.pro.scope)||''}\nExclusions:\n${(e.pro&&e.pro.exclusions)||''}\nTax rate on proposal: ${(e.pro&&e.pro.tax)||0}%`;
+    const mail=`To: ${v('pv_to')}\nCC: ${v('pv_cc')}\nSubject: ${v('pv_subj')}\n\n${el('pv_body').value}`;
+    const{data,error}=await sb.functions.invoke('ai-assist',{body:{action:'tech_chat',messages:[{role:'user',content:`You are checking a customer email for an HVAC contractor before it is sent. Compare the email with the proposal. List any mistakes: wrong or mismatched prices, option numbers or names that don't match, tax wording that contradicts the proposal, wrong names, repeated or confusing text, typos. Then write a cleaner version of the email: short, professional, plain language, same facts, keep the greeting, no prices that are not in the proposal, no signature block (it is added automatically).\nPut exactly this in reply:\nISSUES:\n- ... (or "None")\nEMAIL:\n<the improved email body>\n\nPROPOSAL:\n${prop}\n\nEMAIL TO CHECK:\n${mail}`}],images:[]}});
+    if(error)throw error;const rep=String((data&&data.reply)||'').trim();const m=rep.match(/EMAIL:\s*([\s\S]*)$/i);const iss=(rep.match(/ISSUES:\s*([\s\S]*?)(?:\n\s*EMAIL:|$)/i)||[])[1]||rep;
+    window.__pvSuggest=m?m[1].trim():'';box.innerHTML=`<b>AI check</b>\n${esc(iss.trim())}${window.__pvSuggest?`\n\n<b>Suggested email</b>\n${esc(window.__pvSuggest)}\n\n<button class="sm" onclick="el('pv_body').value=window.__pvSuggest;toast('Suggested email put in — check it before sending')">Use the suggested email</button>`:''}`}
+  catch(err){box.textContent='AI check failed: '+(err.message||err)}btn.disabled=false;btn.textContent='Check with AI'}
+async function estEmailSend(){const e=window.__pvEst;if(!e)return;const to=v('pv_to').trim();if(!to){toast('Add an email in “To”');return}
+  e.emailTo=to;e.emailCc=v('pv_cc').trim();e.emailSubject=v('pv_subj').trim();e.emailBody=el('pv_body').value;
+  ['emailTo','emailCc'].forEach(k=>{const x=document.getElementById('f_'+k);if(x)x.value=e[k]});if(edit&&edit.obj&&edit.obj.id===e.id){edit.obj.emailTo=e.emailTo;edit.obj.emailCc=e.emailCc;edit.obj.emailSubject=e.emailSubject;edit.obj.emailBody=e.emailBody}
+  closeM2();window.__estPreviewOk=true;try{await emailEst()}finally{window.__estPreviewOk=false}}
 async function emailEst(){if(deny('send_estimates'))return;const e=finishEst();const c=byId('customers',e.customerId)||{},co=company();
   if(sb){if(!e.customerId){toast('Pick a customer');return}const bad=[e.emailTo,e.emailCc].join(',').split(/[;,\s]+/).filter(x=>x&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));if(bad.length){toast('Check this email: '+bad[0]);return}
     const toList=(e.emailTo||'').trim()||c.email||c.billEmail;if(!toList){toast('Add an email in “Email to”');return}const who=toList+(e.emailCc?' (cc '+e.emailCc+')':'');
+    if(!window.__estPreviewOk){return estEmailPreview(e)}window.__estPreviewOk=false;
     if(e.pro){if(!byId('estimates',e.id)){try{await save('estimates',e)}catch(_){return}}
       if(!e.viewToken){const a=new Uint8Array(24);crypto.getRandomValues(a);e.viewToken=[...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
       toast('Making the proposal PDF…');try{const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');const{error}=await sb.storage.from('proposal-pdfs').upload(e.id+'.pdf',blob,{contentType:'application/pdf',upsert:true});if(error)throw error}
