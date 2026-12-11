@@ -14,6 +14,19 @@ const L_=s=>(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
 const unitLine=u=>[u.tag&&u.tag+':',[u.make,u.model].filter(Boolean).join(' '),u.capacity,u.type,u.serial&&'S/N '+u.serial,u.mounting].filter(Boolean).join(', ').replace(':,',':');
 const PRO_DEF={markup:20,tax:8.875,roundTo:100,deposit:30};
 const PRO_EXCL=['Plumbing, Seismic isolation, Burglar Bars, Cutting, Chopping, painting, Patching, Core Drilling, Concrete Wall Openings','Fire stopping by others.','Roofing by others.','Access Panels for walls or ceilings by others.','Duct Cleaning in or out.','Duct Smoke Detectors','BMS (Building Management System) of any kind.','Controlled inspection, and equipment use permits.','Electric wiring of any kind','Duct Leakage Testing','3rd Party Testing.','Shop Drawings'];
+const PRO_TERMS_SVC=`{company} (the "Contractor") is pleased to submit the following proposal for HVAC service and repair. This proposal, upon acceptance, is governed by the terms below.
+# 1. Scope of Work
+The Contractor shall furnish the labor and materials described in the Scope of Work above. Any item not listed is excluded unless agreed in writing.
+# 2. Warranty
+Labor is warranted for one (1) year from completion. Parts are warranted by the manufacturer under its published terms.
+# 3. Payment Terms
+The total price for this work is {price}, payable as follows:
+{payment}
+Amounts not paid when due accrue interest at 1.5% per month.
+# 4. Additional Work
+Any additional defective components or concealed conditions found during the work will be quoted separately before any further work is done.
+# 5. Limitation of Liability
+The Contractor's liability shall not exceed the price of this proposal. The Contractor is not liable for incidental or consequential damages.`;
 const PRO_TERMS_STD=`{company} (the "Contractor") is pleased to submit the following proposal for HVAC installation and related services. This proposal, upon acceptance, is governed by the terms and conditions set forth below.
 # 1. Scope of Work
 The Contractor shall furnish all labor, equipment, and materials expressly described in the Scope of Work above. Any item not expressly included is excluded unless agreed upon by both parties in writing.
