@@ -2759,12 +2759,12 @@ async function estToJob(){const e=finishEst();if(!e.customerId){toast('Pick a cu
   try{await save('estimates',e);await save('jobs',j);
    if(e.rebate==='Yes'&&!S.rebates.some(r=>r.estimateId===e.id))await save('rebates',{id:uid(),customerId:e.customerId,estimateId:e.id,jobId:j.id,measure:e.title,status:'Pre-approval',created:today()});
    openJob(j.id);toast('Job '+j.number+' created'+(e.rebate==='Yes'?' + rebate record':''))}catch(x){}}
-// Undo an approval done by mistake: removes the job it created (only if nothing was done on it yet) and puts the proposal back to Sent.
+// Undo an approval done by mistake: puts the proposal back to Sent and marks the job it created Canceled (never deletes; only if nothing was done on it yet).
 async function estUnapprove(){const e=finishEst();const j=e.jobId&&byId('jobs',e.jobId);
   if(j&&(j.invoiceId||S.invoices.some(i=>i.jobId===j.id)||(j.status&&!['Unscheduled','Scheduled'].includes(j.status))||(j.timeLog||[]).length)){toast('Job '+j.number+' already has work or an invoice — change it from the job instead');return}
-  if(!confirm(`Undo the approval of ${e.number}?\n\n${j?'Job '+j.number+' will be deleted and ':''}the proposal goes back to Sent.`))return;
-  try{if(j){const{error}=await sb.from('jobs').delete().eq('id',j.id);if(error)throw error;S.jobs=S.jobs.filter(x=>x.id!==j.id)}
-    e.jobId='';e.status='Sent';e.closedAt='';await save('estimates',e);toast('Approval undone'+(j?' — job '+j.number+' removed':''));openEst(e.id)}catch(err){toast('Could not undo: '+(err.message||err))}}
+  if(!confirm(`Undo the approval of ${e.number}?\n\nThe proposal goes back to Sent.${j?' Job '+j.number+' is kept but marked Canceled (nothing is deleted).':''}`))return;
+  try{if(j){await save('jobs',{...j,status:'Canceled',description:(j.description||'')+'\n[Canceled — proposal '+e.number+' approval undone '+today()+']'})}
+    e.jobId='';e.status='Sent';e.closedAt='';await save('estimates',e);toast('Approval undone'+(j?' — job '+j.number+' marked Canceled':''));openEst(e.id)}catch(err){toast('Could not undo: '+(err.message||err))}}
 // Send-preview screen: shows the real email before it goes out, lets you edit it and have AI check it against the proposal.
 async function estEmailPreview(e){try{await save('estimates',e)}catch(_){return}
   $('#modal2').style.maxWidth='860px';$('#modal2').innerHTML=`<h2>Review email before sending<button class="sm" onclick="closeM2()">✕</button></h2><div class="mut small">Loading the email…</div>`;$('#ov2').classList.add('show');
