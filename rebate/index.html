@@ -538,7 +538,7 @@ async function proposalTab(){const{p,opts}=P;
    ${props.length?`<table class="small" style="margin-top:8px;width:100%"><tr><th>#</th><th>Title</th><th>Date</th><th>Status</th><th></th></tr>${props.map(e=>`<tr><td><b>${esc(e.number)}</b></td><td>${esc(e.title||'')}</td><td>${esc(e.date||'')}</td><td>${esc(e.status||'')}</td><td style="text-align:right"><button class="sm pri" data-popen="${e.id}">Open / edit / send</button></td></tr>`).join('')}</table>`:'<p class="mut small">No proposal yet.</p>'}</div>
   <div class="card"><b>＋ New proposal from this project</b><div class="mut small" style="margin:4px 0 10px">Builds a KOR HVAC proposal (our numbering), one line per unit. Pick the option to build from (the newest is picked for you). Units in the chosen option get its make/model and supplier price; units without a price are listed as “PRICE NEEDED” for you to fill in. Then it opens in the proposal editor to review and send.</div>
    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <label class="small">Option<br><select id="pp_opt">${(()=>{const pick=(P.p.extra||{}).chosenOption||(opts.length?opts[opts.length-1].id:'');return `<option value="">Survey units only</option>${opts.map(o=>`<option value="${o.id}" ${pick===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}`})()}</select></label>
+    <div class="small" style="flex-basis:100%"><b>Options to include</b> <span class="mut">(tick one or more — each becomes its own option in the proposal; none ticked = survey units)</span><br>${(()=>{const pick=(P.p.extra||{}).chosenOption||(opts.length?opts[opts.length-1].id:'');return opts.map(o=>`<label style="display:inline-flex;gap:6px;align-items:center;margin:4px 14px 0 0;text-transform:none;letter-spacing:0;font-weight:600;color:inherit"><input type="checkbox" style="width:auto" data-ppopt="${o.id}" ${pick===o.id?'checked':''}> ${esc(o.name)}</label>`).join('')||'<span class="mut">No options yet — it will use the survey units.</span>'})()}</div>
     <label class="small">Labor per system $<br><input id="pp_lab" value="${esc(last.labor??'')}" placeholder="e.g. 9300" style="width:100px"></label>
     <label class="small">Markup %<br><input id="pp_mk" value="${esc(last.markup??20)}" style="width:60px"></label>
     <label class="small">Tax on equipment %<br><input id="pp_tax" value="${stateTax(p.site)}" style="width:70px"></label>
@@ -547,12 +547,11 @@ async function proposalTab(){const{p,opts}=P;
    <div class="mut small" style="margin-top:6px">“System” = each outdoor / stand-alone unit (air handlers paired with a condensing unit are not counted twice).</div></div>`;
   document.querySelectorAll('[data-popen]').forEach(b=>b.onclick=()=>openProposal(b.dataset.popen));
   $('#pp_go').onclick=async()=>{const b=$('#pp_go');b.disabled=true;b.textContent='Building…';
-    try{const opt=$('#pp_opt').value,labor=+$('#pp_lab').value.replace(/[^\d.]/g,'')||'',mk=+$('#pp_mk').value||20,tax=+$('#pp_tax').value||0,dep=Math.min(100,Math.max(5,+$('#pp_dep').value||30));
+    try{const sel=[...document.querySelectorAll('[data-ppopt]:checked')].map(x=>x.dataset.ppopt),labor=+$('#pp_lab').value.replace(/[^\d.]/g,'')||'',mk=+$('#pp_mk').value||20,tax=+$('#pp_tax').value||0,dep=Math.min(100,Math.max(5,+$('#pp_dep').value||30));
       localStorage.setItem('rbPropDefaults',JSON.stringify({labor,markup:mk,deposit:dep}));
-      const id=await buildProposal({opt,labor,mk,tax,dep});toast('Proposal created — opening the editor');openProposal(id)}
+      const id=await buildProposal({sel,labor,mk,tax,dep});toast('Proposal created — opening the editor');openProposal(id)}
     catch(err){toast(err.message);b.disabled=false;b.textContent='Build proposal'}}}
-async function buildProposal({opt,labor,mk,tax,dep}){const{p}=P;const units=(P.all||P.units).filter(isVis);
-  if(!p.customer_id)throw new Error('Pick the customer on this project first (Edit)');
+function optBuild(opt,units,labor){
   const itm=u=>opt?(P.items||[]).find(i=>i.option_id===opt&&i.unit_id===u.id):null;
   const V=u=>{const it=itm(u)||{};return{tag:it.unit_label||u.tag||u.equipment_type||'Unit',type:it.unit_type||u.equipment_type||'Unit',tons:it.tons??u.tonnage}};
   const tag=u=>V(u).tag,ton=u=>V(u).tons?(+V(u).tons)+'-Ton ':'';
@@ -571,6 +570,10 @@ async function buildProposal({opt,labor,mk,tax,dep}){const{p}=P;const units=(P.a
   const systems=lines.reduce((a,l)=>a+(+l.qty||0),0);
   lines.push({desc:'Labor — replacement per system (demo, recovery, piping, duct / drain / gas connections, controls, start-up, rigging)',qty:systems,cost:labor===''?'':labor,kind:'labor'});
   const split=units.some(u=>/condens|air handler|heat pump|mini split|split/i.test(V(u).type)),wet=units.some(u=>/boiler|water heater/i.test(V(u).type));
+  return {lines,scope,split,wet};}
+async function buildProposal({sel,labor,mk,tax,dep}){const{p}=P;const units=(P.all||P.units).filter(isVis);
+  if(!p.customer_id)throw new Error('Pick the customer on this project first (Edit)');
+  const built=(sel&&sel.length?sel:['']).map(opt=>({opt,...optBuild(opt,units,labor)}));const{scope,split,wet}=built[0];
   scope.push('Recover and Dispose of Refrigerant from old Units.','Demolish and Remove old Units.');
   if(split)scope.push('Furnish and Install All Necessary Refrigerant Piping to connect to existing Piping.','Fabricate and Install All the Necessary Ductwork to Connect to existing Ductwork.','Furnish and Install Thermostats.','Furnish and Install All Necessary Drain Piping to Connect to existing Drain.');
   if(wet)scope.push('Connect Existing Water, Gas and Venting to new Boilers / Water Heaters.');
@@ -582,11 +585,11 @@ async function buildProposal({opt,labor,mk,tax,dep}){const{p}=P;const units=(P.a
   const nums=[...(await q(sb.from('estimates').select('number'))),...(await q(sb.from('agreements').select('number')).catch(()=>[]))];nums.forEach(x=>{const r=re.exec(x.number||'');if(r)m=Math.max(m,+r[1])});
   const number=`B-${yy}-${String(m+1).padStart(3,'0')}-01`,today=new Date().toISOString().slice(0,10);
   const row={number,customer_id:p.customer_id,title:p.title||'Equipment replacement',date:today,valid_days:30,status:'Draft',selected:null,
-    options:[{name:'Option 1',desc:'',items:[],lines}],
-    extra:{rebate:'Yes',jobType:'B',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:`Rebate project ${p.number||''}. Built from the survey${opt?' and option “'+((P.opts.find(o=>o.id===opt)||{}).name||'')+'”':''}.`,scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
+    options:built.map((b,i)=>({name:b.opt?((P.opts.find(o=>o.id===b.opt)||{}).name||'Option '+(i+1)):'Option 1',desc:'',items:[],lines:b.lines})),
+    extra:{rebate:'Yes',jobType:'B',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:`Rebate project ${p.number||''}. Built from ${sel&&sel.length?'option(s) '+sel.map(id=>'“'+((P.opts.find(o=>o.id===id)||{}).name||'')+'”').join(', '):'the survey'}.`,scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
   const ins=(await q(sb.from('estimates').insert(row).select('id')))[0];
   await q(sb.from('rebates').update({estimate_id:ins.id}).eq('id',p.id));p.estimate_id=ins.id;
-  await event(p.id,`Proposal ${number} created${opt?' from '+((P.opts.find(o=>o.id===opt)||{}).name||'option'):''}`);return ins.id}
+  await event(p.id,`Proposal ${number} created${sel&&sel.length?' with '+sel.length+' option(s)':''}`);return ins.id}
 
 /* survey — every unit is its own folder: rebate-files/<project>/units/<unit id>/ (photos + docs) */
 const unitDir=(uid)=>`units/${uid}`;
