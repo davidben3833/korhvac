@@ -594,7 +594,7 @@ function surveyTab(){
   const{units}=P;const mode=V.sv||'cards';
   const paths=u=>(u.photos||[]).map(x=>x&&x.path||x).filter(Boolean).filter(pth=>{const f=fileByPath(pth);return !f||f.kind==='Photo'||!f.kind});
   const tot=units.reduce((a,u)=>a+paths(u).length,0);
-  $('#tb').innerHTML=`<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><button class="pri" id="add">📷 New unit</button>
+  $('#tb').innerHTML=`<div class="row" style="margin-bottom:12px;flex-wrap:wrap;gap:8px"><button class="pri" id="add">📷 New unit</button><button id="ufq" title="Build the unit list from a supplier quote or submittal (new units to install)">📄 Units from a quote</button>
     <div class="seg" style="display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden"><button class="sm" data-sv="cards" style="border:0;border-radius:0;${mode==='cards'?'background:#111;color:#fff':''}">▦ Cards</button><button class="sm" data-sv="wall" style="border:0;border-radius:0;${mode==='wall'?'background:#111;color:#fff':''}">🖼 All photos</button></div>
     <span class="sp"></span><span class="mut small">${units.reduce((a,u)=>a+(u.qty||1),0)} units · ${tot} photos</span></div>
   ${mode==='wall'?photosHTML(true)
@@ -612,6 +612,20 @@ function surveyTab(){
   document.querySelectorAll('[data-u]').forEach(c=>c.onclick=()=>editUnit(units.find(u=>u.id===c.dataset.u)));
   $('#add').onclick=()=>editUnit({},true);
 }
+// 📄 Units from a quote: pick the supplier quote(s)/submittal(s) in this project → the AI lists the new units to install → they land in the unit table to edit/remove
+function ufqOpen(){const pdfs=(P.files||[]).filter(f=>/\.pdf$/i.test(f.name||'')&&f.source!=='library');
+  if(!pdfs.length)return toast('No PDFs in this project yet — the supplier quotes and submittals appear in Files when they come in');
+  const pre=f=>/quote|submittal/i.test(f.kind||'')&&!/increase/i.test('');
+  const m=modal(`<h3 style="margin-top:0">📄 Units from a quote</h3><p class="small mut">Pick which file(s) to pull the units from. The new units to install go into the unit table — you can edit or remove any of them after.</p>
+   <div style="max-height:50vh;overflow:auto">${pdfs.map(f=>`<label style="display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-bottom:1px solid var(--line)"><input type="checkbox" value="${f.id}" ${pre(f)?'checked':''}><span><b>${esc(f.name)}</b><br><span class="small mut">${esc(f.kind||'File')}${f.created_at?' · '+new Date(f.created_at).toLocaleDateString():''}</span></span></label>`).join('')}</div>
+   <div class="row" style="margin-top:12px"><span class="sp"></span><button id="ufqx">Cancel</button><button class="pri" id="ufqgo">Build units</button></div>`);
+  m.querySelector('#ufqx').onclick=()=>m.remove();
+  m.querySelector('#ufqgo').onclick=async e=>{const ids=[...m.querySelectorAll('input:checked')].map(x=>x.value);if(!ids.length)return toast('Pick at least one file');if(ids.length>6)return toast('Pick up to 6 files');
+    e.target.disabled=true;e.target.textContent='🤖 Reading the quote…';
+    try{const r=await fn('rebate-library',{action:'units_from_docs',rebate_id:P.p.id,file_ids:ids});m.remove();await refreshUnits();
+      toast(r.added?`Added ${r.added} unit(s) from the quote${r.found>r.added?' ('+(r.found-r.added)+' already in the list)':''} — review them in the unit table`:'Those units are already in the list')}
+    catch(err){toast(err.message);e.target.disabled=false;e.target.textContent='Build units'}}}
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='ufq')ufqOpen()});
 async function refreshUnits(){setUnits(await q(sb.from('rebate_units').select('*').eq('rebate_id',P.p.id).order('created_at')));if(V.tab==='survey'&&!document.querySelector('.modal'))surveyTab()}
 function aiRead(uid,paths){return fn('ai-assist',{action:'nameplate',paths,unit_id:uid})}
 function editUnit(u,openCam){
