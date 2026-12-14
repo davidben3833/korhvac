@@ -2612,7 +2612,7 @@ async function projDel(key,n){n=decodeURIComponent(n);if(!confirm('Delete '+n.re
 async function projView(key,n){n=decodeURIComponent(n);const{data,error}=await sb.storage.from('estimate-files').download(`projects/${key}/${n}`);if(error){toast(error.message);return}
   const m=$('#modal2');m.style.maxWidth='1000px';m.innerHTML=`<h2>${esc(n.replace(/^\d{13}-/,''))} <button class="sm" onclick="closeM2()">✕</button></h2><div id="pf_box" style="height:78vh;background:#525659;border-radius:8px;display:flex;align-items:center;justify-content:center"></div>`;$('#ov2').classList.add('show');
   const b=el('pf_box');if(/\.pdf$/i.test(n)||data.type==='application/pdf'){await showPdf(new Blob([data],{type:'application/pdf'}),b)}else if(/^image\//.test(data.type)||/\.(jpe?g|png|webp|gif|heic)$/i.test(n)){b.innerHTML=`<img src="${URL.createObjectURL(data)}" style="max-width:100%;max-height:100%">`}else{b.innerHTML=`<a class="btn" href="${URL.createObjectURL(data)}" download="${esc(n.replace(/^\d{13}-/,''))}">Download file</a>`}}
-function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
+function vEst(){const t=today();loadOpens();if(UI.estMo==null)UI.estMo='recent';const cut=new Date(Date.now()-30*864e5).toISOString().slice(0,10);
   // month view: each month shows only the proposals dated that month (pick "All months" to see everything)
   const mos=[...new Set([t.slice(0,7),...myEsts().map(e=>(e.date||'').slice(0,7)).filter(Boolean)])].sort().reverse();
   const moName=m=>new Date(m+'-15').toLocaleString('en-US',{month:'long',year:'numeric'});
@@ -2623,7 +2623,7 @@ function vEst(){const t=today();if(UI.estMo==null)UI.estMo='recent';const cut=ne
   <div class="filters"><select onchange="UI.estMo=this.value;render()"><option value="recent" ${UI.estMo==='recent'?'selected':''}>Last 30 days</option><option value="old" ${UI.estMo==='old'?'selected':''}>Older than 30 days</option>${mos.map(m=>`<option value="${m}" ${UI.estMo===m?'selected':''}>${moName(m)}</option>`).join('')}<option value="All" ${UI.estMo==='All'?'selected':''}>All months</option></select><select onchange="UI.estSt=this.value;render()">${opts(['All','Draft','Sent','Approved','Declined','Void'],UI.estSt)}</select></div>
   ${mcRows}
   <div class="card" style="padding:0;overflow-x:auto">${list.length?`<table><tr><th>Proposal #</th><th>Customer</th><th>Title</th><th>Options</th><th>Date</th><th>Follow-up</th><th>Status</th><th class="r">Value</th></tr>
-  ${list.map(e=>`<tr class="click" onclick="openEst('${e.id}')"><td><b>${esc(e.number)}</b>${e.byTech?` <span class="badge" title="Requested by ${esc(e.techName||'tech')}">🛠️ Tech</span>`:''}</td><td>${esc(custName(e.customerId))}</td><td>${esc(e.title)}</td><td>${(e.options||[]).length}</td><td>${fdate(e.date)}</td><td>${e.status==='Sent'&&e.followUp?(e.followUp<=t?`<b style="color:var(--bad)">${fdate(e.followUp)}</b>`:fdate(e.followUp)):'—'}</td><td class="nowrap">${badge(e.status)}${estBillTag(e)}</td><td class="r">${money(estValue(e))}</td></tr>`).join('')}</table>`:'<div class="empty">No estimates</div>'}</div>`}
+  ${list.map(e=>`<tr class="click" onclick="openEst('${e.id}')"><td><b>${esc(e.number)}</b>${e.byTech?` <span class="badge" title="Requested by ${esc(e.techName||'tech')}">🛠️ Tech</span>`:''}</td><td>${esc(custName(e.customerId))}</td><td>${esc(e.title)}</td><td>${(e.options||[]).length}</td><td>${fdate(e.date)}</td><td>${e.status==='Sent'&&e.followUp?(e.followUp<=t?`<b style="color:var(--bad)">${fdate(e.followUp)}</b>`:fdate(e.followUp)):'—'}</td><td class="nowrap">${badge(e.status)}${e.status==='Sent'?estTrackTag(e):''}${estBillTag(e)}</td><td class="r">${money(estValue(e))}</td></tr>`).join('')}</table>`:'<div class="empty">No estimates</div>'}</div>`}
 // Billing status of an approved proposal: which invoices exist for its job, how much is billed / paid
 function estBill(e){if(!e||!e.jobId)return null;const invs=S.invoices.filter(i=>i.jobId===e.jobId&&i.status!=='Void');const contract=estValue(e);
   const billed=invs.reduce((a,i)=>a+invTotal(i),0),paid=invs.reduce((a,i)=>a+(i.payments||[]).reduce((x,p)=>x+(+p.amount||0),0),0);return{invs,contract,billed,paid}}
@@ -2819,6 +2819,14 @@ async function estEmailSend(){const e=window.__pvEst;if(!e)return;const to=v('pv
   e.emailTo=to;e.emailCc=v('pv_cc').trim();e.emailSubject=v('pv_subj').trim();e.emailBody=el('pv_body').value;
   ['emailTo','emailCc'].forEach(k=>{const x=document.getElementById('f_'+k);if(x)x.value=e[k]});if(edit&&edit.obj&&edit.obj.id===e.id){edit.obj.emailTo=e.emailTo;edit.obj.emailCc=e.emailCc;edit.obj.emailSubject=e.emailSubject;edit.obj.emailBody=e.emailBody}
   closeM2();window.__estPreviewOk=true;try{await emailEst()}finally{window.__estPreviewOk=false}}
+// Proposal sends & opens: "Sent 2× · Opened 3× (last Dec 14)" — opens come from the email's PDF link and the customer portal (email link-scanners are left out)
+const OPENS={m:null,at:0};
+async function loadOpens(force){if(!sb||(!force&&OPENS.m&&Date.now()-OPENS.at<60000))return;OPENS.at=Date.now();
+  const{data}=await sb.from('proposal_opens').select('estimate_id,at,org,likely_scanner').not('estimate_id','is',null).eq('likely_scanner',false).order('at',{ascending:false}).limit(2000);
+  const m={};(data||[]).forEach(o=>{(m[o.estimate_id]=m[o.estimate_id]||[]).push(o)});OPENS.m=m;if(['estimates','dashboard'].includes(view)||edit.obj)try{render()}catch(_){}}
+function estTrackTag(e){const n=(e.sendLog||[]).length||(e.sentAt?1:0);if(!n)return'';const op=(OPENS.m||{})[e.id]||[];
+  const last=op[0]&&new Date(op[0].at).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  return ` <span class="small" title="${esc((e.sendLog||[]).map(s=>new Date(s.at).toLocaleString()+' → '+s.to).join('\n'))}" style="color:${op.length?'#1f9d55':'#888'}">✉ ${n>1?'Sent '+n+'× · ':''}${op.length?'👁 Opened '+op.length+'×'+(last?' (last '+last+')':''):'not opened yet'}</span>`}
 async function emailEst(){if(deny('send_estimates'))return;const e=finishEst();const c=byId('customers',e.customerId)||{},co=company();
   if(sb){if(!e.customerId){toast('Pick a customer');return}const bad=[e.emailTo,e.emailCc].join(',').split(/[;,\s]+/).filter(x=>x&&!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));if(bad.length){toast('Check this email: '+bad[0]);return}
     const toList=(e.emailTo||'').trim()||c.email||c.billEmail;if(!toList){toast('Add an email in “Email to”');return}const who=toList+(e.emailCc?' (cc '+e.emailCc+')':'');
@@ -2827,8 +2835,9 @@ async function emailEst(){if(deny('send_estimates'))return;const e=finishEst();c
       if(!e.viewToken){const a=new Uint8Array(24);crypto.getRandomValues(a);e.viewToken=[...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
       toast('Making the proposal PDF…');try{const{w}=await proPdfDoc(e);const blob=await w.outputPdf('blob');const{error}=await sb.storage.from('proposal-pdfs').upload(e.id+'.pdf',blob,{contentType:'application/pdf',upsert:true});if(error)throw error}
       catch(err){toast('Could not make the PDF — '+(err.message||err)+'. Not sent.');return}}
-    if(e.status==='Draft'||!byId('estimates',e.id)){e.status='Sent';e.followUp=e.followUp||addDays(today(),3);save('estimates',e).then(()=>{toast('✉️ Sending proposal to '+who+' from estimating@');drawEst()}).catch(()=>{})}
-    else{save('estimates',e).then(async()=>{const{error}=await sb.rpc('email_now',{p_kind:'estimate',p_id:e.id});toast(error?sbErr(error):'✉️ Proposal re-sent to '+who)}).catch(()=>{})}
+    e.sendLog=[...(e.sendLog||[]),{at:new Date().toISOString(),to:toList,cc:e.emailCc||'',by:(me&&me.name)||''}];e.sentAt=today();e.followUp=addDays(today(),3);
+    if(e.status==='Draft'||!byId('estimates',e.id)){e.status='Sent';save('estimates',e).then(()=>{toast('✉️ Sending proposal to '+who+' from estimating@');drawEst()}).catch(()=>{})}
+    else{save('estimates',e).then(async()=>{const{error}=await sb.rpc('email_now',{p_kind:'estimate',p_id:e.id});toast(error?sbErr(error):'✉️ Proposal re-sent to '+who+' — follow-up moved to '+fdate(e.followUp));drawEst()}).catch(()=>{})}
     return}
   const body=`Hello ${c.name||''},\n\nThank you for the opportunity. Here is our estimate ${e.number} for: ${e.title||'the work discussed'}${c.address?' at '+c.address:''}.\n\n`+
    e.options.map(o=>`${o.name.toUpperCase()}${o.desc?' – '+o.desc:''}\n${o.items.map(i=>`• ${i.desc}${+i.qty!==1?' (x'+i.qty+')':''}`).join('\n')}\nPrice: ${money(calc(o.items,0).sub)}`).join('\n\n')+
