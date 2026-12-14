@@ -896,7 +896,37 @@ function vHist(){if(!isAdmin())return '<div class="card">Admins only.</div>';if(
 function histView(id){const h=HIST.rows.find(x=>x.id===id);modal(`<h2>${esc(HIST_NAME[h.tbl]||h.tbl)} — version before ${h.op==='DELETE'?'delete':'edit'}<button class="sm" onclick="closeM()">✕</button></h2><pre style="white-space:pre-wrap;font-size:12px;max-height:60vh;overflow:auto">${esc(JSON.stringify(h.old,null,2))}</pre><div class="mfoot"><span class="sp"></span><button onclick="closeM()">Close</button><button class="pri" onclick="histRestore(${id})">Restore this version</button></div>`)}
 async function histRestore(id){if(!confirm('Put this back exactly as it was in this version? (The current version is kept in history too.)'))return;const{data,error}=await sb.rpc('restore_version',{p_id:id});if(error)return toast(sbErr(error));closeM();toast('Restored — refreshing');setTimeout(()=>location.reload(),900)}
 
-const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['subs','🧰','Subcontractors'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['history','🕘','Change History'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
+/* ================= COMPANY FILES (Admins only — David & Avi) ================= */
+const CDOC={rows:null,cat:''};
+const CDOC_CATS=['Formation & ownership','Tax (EIN, W-9, filings)','Insurance','Licenses & permits','Bank','Contracts','Other'];
+async function loadCdocs(){const{data,error}=await sb.from('company_docs').select('*').order('category').order('name');if(error){toast(sbErr(error));CDOC.rows=[];return}CDOC.rows=data||[];if(view==='companydocs')render()}
+function vCdocs(){if(!isAdmin())return '<div class="card">Admins only.</div>';if(!CDOC.rows){loadCdocs();return '<div class="top"><h1>🔒 Company Files</h1></div><div class="card">Loading…</div>'}
+  const t=today(),soon=addDays(t,45),list=CDOC.rows.filter(d=>!CDOC.cat||d.category===CDOC.cat);
+  const exp=d=>!d.expires?'':d.expires<t?`<span class="badge b-Unpaid">expired ${fdate(d.expires)}</span>`:d.expires<=soon?`<span class="badge" style="background:#fff4d6;color:#b26a00">expires ${fdate(d.expires)}</span>`:`<span class="small mut">expires ${fdate(d.expires)}</span>`;
+  return `<div class="top"><h1>🔒 Company Files</h1><button class="pri" onclick="openCdoc()">+ Upload</button></div>
+  <div class="card small mut">Only Admins (you and Avi) can see this page and these files. Nobody else on the team — not even office staff — can open them.</div>
+  <div class="card" style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm ${!CDOC.cat?'pri':''}" onclick="CDOC.cat='';render()">All (${CDOC.rows.length})</button>${CDOC_CATS.map(c=>{const n=CDOC.rows.filter(d=>d.category===c).length;return `<button class="sm ${CDOC.cat===c?'pri':''}" onclick="CDOC.cat='${c}';render()">${c}${n?' ('+n+')':''}</button>`}).join('')}</div>
+  <div class="card" style="overflow-x:auto"><table><tr><th>Document</th><th>Category</th><th>Expires</th><th>Added</th><th></th></tr>
+  ${list.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.notes?`<div class="small mut">${esc(d.notes)}</div>`:''}<div class="small mut">${esc(d.file_name||'')}</div></td><td class="small">${esc(d.category)}</td><td>${exp(d)}</td><td class="small">${fdate(String(d.created_at).slice(0,10))}${d.uploaded_by_name?' · '+esc(d.uploaded_by_name):''}</td>
+   <td class="r nowrap">${d.path?`<button class="sm pri" onclick="cdocOpen('${d.id}')">Open</button> `:''}<button class="sm" onclick="openCdoc('${d.id}')">Edit</button></td></tr>`).join('')||'<tr><td colspan="5" class="empty">Nothing here yet — upload the EIN letter, W-9, certificate of formation, operating agreement, insurance certificates, licenses…</td></tr>'}</table></div>`}
+function openCdoc(id){const d=id?CDOC.rows.find(x=>x.id===id):{name:'',category:CDOC.cat||CDOC_CATS[0]};
+  modal(`<h2>${id?'Edit document':'Upload company document'}<button class="sm" onclick="closeM()">✕</button></h2>
+  <div class="fg"><div class="span2"><label>Name *</label><input id="cd_name" value="${esc(d.name||'')}" placeholder="e.g. EIN letter (CP 575), W-9 2026, Certificate of Formation"></div>
+  <div><label>Category</label><select id="cd_cat">${CDOC_CATS.map(c=>`<option ${d.category===c?'selected':''}>${c}</option>`).join('')}</select></div>
+  <div class="span2"><label>${id?'Replace file (optional)':'File *'}</label><input type="file" id="cd_file"></div><div><label>Expires (if it does)</label><input type="date" id="cd_exp" value="${esc(d.expires||'')}"></div>
+  <div class="span3"><label>Notes</label><input id="cd_notes" value="${esc(d.notes||'')}"></div></div>
+  <div class="mfoot">${id?`<button class="danger" onclick="cdocDel('${id}')">Delete</button>`:''}<span class="sp"></span><button onclick="closeM()">Cancel</button><button class="pri" id="cd_btn" onclick="saveCdoc('${id||''}')">Save</button></div>`)}
+async function saveCdoc(id){const name=(v('cd_name')||'').trim(),f=(el('cd_file').files||[])[0];if(!name)return toast('Give it a name');if(!id&&!f)return toast('Pick the file');
+  el('cd_btn').disabled=true;try{const r={name,category:v('cd_cat'),expires:v('cd_exp')||null,notes:v('cd_notes')||null};
+  if(f){if(f.size>50*1024*1024)throw new Error('File is over 50 MB');const path=Date.now()+'-'+f.name.replace(/[^\w.\-]+/g,'_').slice(-80);
+    const{error}=await sb.storage.from('company-docs').upload(path,f,{contentType:f.type||undefined});if(error)throw error;Object.assign(r,{path,file_name:f.name,size:f.size})}
+  if(!id)r.uploaded_by_name=(me&&me.name)||'';
+  const{error}=id?await sb.from('company_docs').update(r).eq('id',id):await sb.from('company_docs').insert(r);if(error)throw error;
+  closeM();toast('Saved');loadCdocs()}catch(e){toast(sbErr(e));el('cd_btn')&&(el('cd_btn').disabled=false)}}
+async function cdocOpen(id){const d=CDOC.rows.find(x=>x.id===id);const w=window.open('about:blank');const{data,error}=await sb.storage.from('company-docs').createSignedUrl(d.path,300);if(error){if(w)w.close();return toast(sbErr(error))}if(w)w.location=data.signedUrl;else location.href=data.signedUrl}
+async function cdocDel(id){if(!confirm('Delete this document from the list? (The file itself is kept and can be restored from Change History.)'))return;const{error}=await sb.from('company_docs').delete().eq('id',id);if(error)return toast(sbErr(error));closeM();toast('Deleted');loadCdocs()}
+
+const NAV=[['OFFICE'],['dashboard','📊','Dashboard'],['calls','📞','Call Booking'],['dispatch','🗓️','Dispatch Board'],['map','📍','Live Map'],['messages','💬','Messages'],['jobs','🔧','Jobs'],['FIELD'],['tech','📱','Tech App'],['techview','📱','Phone version ↗'],['CUSTOMERS'],['customers','👥','Customers'],['equipment','🏭','Equipment'],['agreements','🔁','Agreements'],['SALES & MONEY'],['projects','📁','Projects'],['estimates','📝','Proposals'],['invoices','💵','Invoices'],['rebates','♻️','Rebates'],['prices','🏷️','Equipment Prices'],['suppliers','🏭','Suppliers'],['subs','🧰','Subcontractors'],['TEAM & REPORTS'],['agents','🤖','Agents'],['reports','📈','Reports'],['profit','💰','Job Profit'],['payroll','🧾','Payroll'],['techs','👷','Technicians'],['fleet','🚚','Fleet & Mileage'],['users','🔐','Users & Access'],['companydocs','🔒','Company Files'],['history','🕘','Change History'],['pricebook','📚','Pricebook'],['settings','⚙️','Settings']];
 const VIEWS=NAV.filter(n=>n.length>1);
 let db=null,mcp=null,assets=null,downloads=null,view='dashboard',sb=null,me=null;
 const isAdmin=()=>!sb||(me&&(me.base||me.role)==='Admin');
@@ -913,7 +943,7 @@ const PERMS=[['💵 Money',[['estimates','Create & edit estimates'],['send_estim
  ['♻️ Rebates',[['rebate_approve','Approve & send supplier emails'],['suppliers','Edit supplier list'],['subcontractors','Add & edit subcontractors']]],
  ['🔐 Admin',[['reports','See reports'],['payroll','Payroll & pay rates'],['fleet_edit','Edit trucks & fleet costs'],['users','Add / disable people, reset passwords'],['roles','Create & edit roles and permissions'],['settings','Company settings (rates, email, texts, AI)']]]];
 const PERM_LABEL=Object.fromEntries(PERMS.flatMap(g=>g[1]));
-const ADMIN_VIEWS=['history','agents','reports','profit','payroll','settings','users'];
+const ADMIN_VIEWS=['companydocs','history','agents','reports','profit','payroll','settings','users'];
 const crew=()=>S.techs.filter(t=>!t.access||roleBase(t.access)==='Technician');
 const UI={jobQ:'',jobSt:'Open',custQ:'',invSt:'All',estSt:'All',date:today(),pbQ:'',pbCat:'',pbNeeds:false,sampleMap:false,routeTech:'',mapCenter:null,mapZoom:null,eqQ:'',rbSt:'All',from:today().slice(0,8)+'01',to:today(),tech:lsGet('tech')||'',tdate:today(),callQ:''};
 let edit=null;
@@ -1287,7 +1317,7 @@ function render(){
   if(!isAdmin()&&!canSee(view))view=VIEWS.map(n=>n[0]).find(k=>canSee(k))||'dashboard';
   $('#nav').innerHTML=NAV.filter(n=>n.length===1||isAdmin()||canSee(n[0])).map(n=>n.length===1?`<div class="grp">${n[0]}</div>`:`<a href="#${n[0]}" class="${n[0]===view?'on':''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
   mDraw();
-  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,history:vHist,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
+  const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,history:vHist,companydocs:vCdocs,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
   $('#main').innerHTML=fn();
   if(aid&&!$('#ov').contains(a)&&!$('#ov2').contains(a)){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(_){}}}
   if(view==='dispatch'){wireDnD();loadDispAlerts()}
