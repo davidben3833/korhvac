@@ -2099,7 +2099,7 @@ function mcDoc(a){const c=byId('customers',a.customerId)||{},co=company(),p={...
    ${cal.price!==cal.total?`<div class="tot2">Contract price: ${money(cal.price)}</div>`:''}`;
   return h+'</div>'}
 async function mcPdfDoc(a){const f=proFooter(company());
-  const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:740px;background:#fff';box.innerHTML=`<style>${PRO_CSS}${MC_CSS}</style><div style="background:#fff">${mcDoc(a).replace(INV_LOGO,`<img src="${INV_LOGO_PNG}" style="height:62px;width:auto;display:block">`)}</div>`;document.body.appendChild(box);
+  const box=document.createElement('div');box.style.cssText='position:fixed;left:-10000px;top:0;width:740px;background:#fff';box.innerHTML=`<style>${PRO_CSS}${MC_CSS}</style><div style="background:#fff;box-sizing:border-box;padding-right:14px;overflow:hidden">${mcDoc(a).replace(INV_LOGO,`<img src="${INV_LOGO_PNG}" style="height:62px;width:auto;display:block">`)}</div>`;document.body.appendChild(box);
   try{const w=await pdfPaged(box.lastElementChild.firstElementChild,{margin:[12,13,22,13],name:`Maintenance Contract ${a.number}.pdf`,footer:f});return{w}}finally{setTimeout(()=>box.remove(),0)}}
 // Page-aware PDF: splits at .pb markers and only between rows/blocks (never through a table row, heading or signature block).
 async function pdfLibs(){const L=async(f,cdn)=>{try{await loadJs(new URL(f,location.href).href)}catch(_){await loadJs(cdn)}};if(!window.html2canvas)await L('html2canvas.min.js','https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');if(!(window.jspdf&&window.jspdf.jsPDF))await L('jspdf.umd.min.js','https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')}
