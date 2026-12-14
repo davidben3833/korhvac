@@ -536,9 +536,9 @@ async function proposalTab(){const{p,opts}=P;
   const last=JSON.parse(localStorage.getItem('rbPropDefaults')||'{}');
   $('#tb').innerHTML=`<div class="card"><b>Proposals for this project</b>
    ${props.length?`<table class="small" style="margin-top:8px;width:100%"><tr><th>#</th><th>Title</th><th>Date</th><th>Status</th><th></th></tr>${props.map(e=>`<tr><td><b>${esc(e.number)}</b></td><td>${esc(e.title||'')}</td><td>${esc(e.date||'')}</td><td>${esc(e.status||'')}</td><td style="text-align:right"><button class="sm pri" data-popen="${e.id}">Open / edit / send</button></td></tr>`).join('')}</table>`:'<p class="mut small">No proposal yet.</p>'}</div>
-  <div class="card"><b>＋ New proposal from this project</b><div class="mut small" style="margin:4px 0 10px">Builds a KOR HVAC proposal (our numbering) from the units in the survey. Units in the chosen option get its make/model and supplier price; units without a price are listed as “PRICE NEEDED” for you to fill in. Then it opens in the proposal editor to review and send.</div>
+  <div class="card"><b>＋ New proposal from this project</b><div class="mut small" style="margin:4px 0 10px">Builds a KOR HVAC proposal (our numbering), one line per unit. Pick the option to build from (the newest is picked for you). Units in the chosen option get its make/model and supplier price; units without a price are listed as “PRICE NEEDED” for you to fill in. Then it opens in the proposal editor to review and send.</div>
    <div class="row" style="gap:10px;flex-wrap:wrap;align-items:flex-end">
-    <label class="small">Option<br><select id="pp_opt"><option value="">Survey units only</option>${opts.map(o=>`<option value="${o.id}" ${(P.p.extra||{}).chosenOption===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}</select></label>
+    <label class="small">Option<br><select id="pp_opt">${(()=>{const pick=(P.p.extra||{}).chosenOption||(opts.length?opts[opts.length-1].id:'');return `<option value="">Survey units only</option>${opts.map(o=>`<option value="${o.id}" ${pick===o.id?'selected':''}>${esc(o.name)}</option>`).join('')}`})()}</select></label>
     <label class="small">Labor per system $<br><input id="pp_lab" value="${esc(last.labor??'')}" placeholder="e.g. 9300" style="width:100px"></label>
     <label class="small">Markup %<br><input id="pp_mk" value="${esc(last.markup??20)}" style="width:60px"></label>
     <label class="small">Tax on equipment %<br><input id="pp_tax" value="${stateTax(p.site)}" style="width:70px"></label>
@@ -561,7 +561,7 @@ async function buildProposal({opt,labor,mk,tax,dep}){const{p}=P;const units=(P.a
   const groups=new Map(),need=new Map();
   units.forEach(u=>{const it=itm(u);const q=itQty(it,u);if(!q)return;
     if(it&&(it.model||it.price!=null)){if(isAH(u)&&!(+it.price))return;
-      const k=[it.make||'',it.model||'',+it.price||0].join('|');const g=groups.get(k)||{make:it.make||'',model:it.model||'',price:it.price,qty:0,tags:[],ton:ton(u)};g.qty+=q;g.tags.push(tag(u));groups.set(k,g)}
+      const k=[it.make||'',it.model||'',+it.price||0,tag(u)].join('|');const g=groups.get(k)||{make:it.make||'',model:it.model||'',price:it.price,qty:0,tags:[],ton:ton(u)};g.qty+=q;g.tags.push(tag(u));groups.set(k,g)}
     else{if(isAH(u))return;const v=V(u);const k=v.type+'|'+(v.tons||u.capacity||'');const g=need.get(k)||{type:v.type,size:v.tons?(+v.tons)+' Ton':(u.capacity||''),qty:0,tags:[]};g.qty+=q;g.tags.push(tag(u));need.set(k,g)}});
   const lines=[],scope=[];
   [...groups.values()].forEach(g=>{lines.push({desc:`${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})`.replace(/\s+/g,' ').trim(),qty:g.qty,cost:g.price==null?'':+g.price,kind:'equip',model:g.model,src:'From project option'});
