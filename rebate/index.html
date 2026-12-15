@@ -554,6 +554,7 @@ async function proposalTab(){const{p,opts}=P;
       const id=await buildProposal({sel,mode,labor,mk,tax,dep});toast('Proposal created — opening the editor');openProposal(id)}
     catch(err){toast(err.message);b.disabled=false;b.textContent='Build proposal'}}}
 function optBuild(opt,units,labor,io,fo){
+  const ACC=u=>{const sp=u.specs||{};const a=[sp.economizer==='Yes'&&'economizer',sp.enthalpy==='Yes'&&'enthalpy sensor',sp.co2==='Yes'&&'CO2 sensor',sp.smoke==='Yes'&&'smoke detector',sp.curb==='Yes'&&'curb adapter'].filter(Boolean);return a.length?' with '+a.join(', ').replace(/, ([^,]*)$/,' and $1'):''};
   const itm=u=>opt?(P.items||[]).find(i=>i.option_id===opt&&i.unit_id===u.id):null;
   const V=u=>{const it=itm(u)||{};return{tag:it.unit_label||u.tag||u.equipment_type||'Unit',type:it.unit_type||u.equipment_type||'Unit',tons:it.tons??u.tonnage}};
   const tag=u=>V(u).tag,ton=u=>V(u).tons?(+V(u).tons)+'-Ton ':'';
@@ -562,13 +563,13 @@ function optBuild(opt,units,labor,io,fo){
   const groups=new Map(),need=new Map();
   units.forEach(u=>{const it=itm(u);const q=itQty(it,u);if(!q)return;
     if(it&&(it.model||it.price!=null)){if(isAH(u)&&!(+it.price))return;
-      const k=[it.make||'',it.model||'',+it.price||0,tag(u)].join('|');const g=groups.get(k)||{make:it.make||'',model:it.model||'',price:it.price,qty:0,tags:[],ton:ton(u)};g.qty+=q;g.tags.push(tag(u));groups.set(k,g)}
+      const k=[it.make||'',it.model||'',+it.price||0,tag(u)].join('|');const g=groups.get(k)||{make:it.make||'',model:it.model||'',price:it.price,qty:0,tags:[],ton:ton(u),acc:ACC(u)};g.qty+=q;g.tags.push(tag(u));groups.set(k,g)}
     else{if(isAH(u))return;const v=V(u);const k=v.type+'|'+(v.tons||u.capacity||'');const g=need.get(k)||{type:v.type,size:v.tons?(+v.tons)+' Ton':(u.capacity||''),qty:0,tags:[]};g.qty+=q;g.tags.push(tag(u));need.set(k,g)}});
   const lines=[],scope=[];
-  [...groups.values()].forEach(g=>{if(io){lines.push({desc:`Labor — install ${g.make} ${g.ton}${g.model} (${g.tags.join(', ')}), unit furnished by others`.replace(/\s+/g,' ').trim(),qty:g.qty,cost:'',kind:'labor',model:g.model,src:'Install only'});
-      scope.push(`Install (${g.qty}) ${g.make} ${g.ton}${g.model} (${g.tags.join(', ')}), furnished by others.`.replace(/\s+/g,' '));return}
-    lines.push({desc:`${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})`.replace(/\s+/g,' ').trim(),qty:g.qty,cost:g.price==null?'':+g.price,kind:'equip',model:g.model,src:'From project option'});
-    scope.push(`${fo?'Furnish':'Furnish and Install'} (${g.qty}) ${g.make} ${g.ton}${g.model}${fo?' ('+g.tags.join(', ')+'), delivered to site':''}.`.replace(/\s+/g,' '))});
+  [...groups.values()].forEach(g=>{if(io){lines.push({desc:`Labor — install ${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})${g.acc}, unit furnished by others`.replace(/\s+/g,' ').trim(),qty:g.qty,cost:'',kind:'labor',model:g.model,src:'Install only'});
+      scope.push(`Install (${g.qty}) ${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})${g.acc}, furnished by others.`.replace(/\s+/g,' '));return}
+    lines.push({desc:`${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})${g.acc}`.replace(/\s+/g,' ').trim(),qty:g.qty,cost:g.price==null?'':+g.price,kind:'equip',model:g.model,src:'From project option'});
+    scope.push(`${fo?'Furnish':'Furnish and Install'} (${g.qty}) ${g.make} ${g.ton}${g.model} (${g.tags.join(', ')})${g.acc}${fo?', delivered to site':''}.`.replace(/\s+/g,' '))});
   [...need.values()].forEach(g=>{if(io){lines.push({desc:`Labor — install ${g.type}${g.size?' '+g.size:''} (${g.tags.join(', ')}), unit furnished by others`,qty:g.qty,cost:'',kind:'labor',src:'Install only'});scope.push(`Install (${g.qty}) ${g.type}${g.size?' '+g.size:''} (${g.tags.join(', ')}), furnished by others.`);return}
     lines.push({desc:`Replace ${g.type}${g.size?' '+g.size:''} (${g.tags.join(', ')}) — PRICE NEEDED`,qty:g.qty,cost:'',kind:'equip'});
     scope.push(`${fo?'Furnish':'Furnish and Install'} (${g.qty}) new ${g.type}${g.qty>1?'s':''}${g.size?' — '+g.size:''}.`)});
