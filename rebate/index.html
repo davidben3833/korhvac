@@ -526,7 +526,7 @@ function optionsTab(){const units=optUnits(),{opts}=P;const req=P.p.requirements
 
 /* ===== PROPOSAL — build the customer proposal from this project (units + chosen option + supplier prices), then edit/send it in the office app ===== */
 const isOff=()=>ME&&['Admin','Office'].includes(ME.base);
-function openProposal(id){const u='/app/#proposal='+id;if(EMBED)window.top.location.href=u;else window.open(u,'_blank')}
+function openProposal(id){const w=EMBED?window.top:window;const u='/app/#proposal='+id+'&back='+encodeURIComponent(w.location.href);w.location.href=u}
 const stateTax=site=>/\bNJ\b|New Jersey/i.test(site||'')?6.625:/\bNY\b|New York/i.test(site||'')?8.875:/\bCT\b/i.test(site||'')?6.35:/\bMA\b/i.test(site||'')?6.25:/\bPA\b/i.test(site||'')?6:0;
 async function proposalTab(){const{p,opts}=P;
   if(!isOff()){$('#tb').innerHTML='<div class="card mut">Proposals are made by the office. Ask the office to build the proposal for this project.</div>';return}

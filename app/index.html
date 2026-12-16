@@ -1332,7 +1332,7 @@ function render(){
   hydratePhotos();
   if(sb&&view==='map')pollLive();
 }
-function route(){const h=location.hash.slice(1);if(h.startsWith('proposal=')){const pid=h.slice(9);location.hash='estimates';let n=0;const t=setInterval(()=>{if(byId('estimates',pid)){clearInterval(t);openEst(pid)}else if(++n>60)clearInterval(t)},250);return}if(h==='rebateportal'){UI.rbTab='portal';location.hash='rebates';return}if(h==='techview'){location.href='/mobile/';return}view=VIEWS.some(x=>x[0]===h)?h:'dashboard';render();window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);if(h.startsWith('proposal=')){const[pid0,bk]=h.slice(9).split('&back=');const pid=pid0;window.__back=bk?decodeURIComponent(bk):'';location.hash='estimates';let n=0;const t=setInterval(()=>{if(byId('estimates',pid)){clearInterval(t);openEst(pid)}else if(++n>60)clearInterval(t)},250);return}if(h==='rebateportal'){UI.rbTab='portal';location.hash='rebates';return}if(h==='techview'){location.href='/mobile/';return}view=VIEWS.some(x=>x[0]===h)?h:'dashboard';render();window.scrollTo(0,0)}
 window.addEventListener('hashchange',route);
 
 /* ================= DASHBOARD ================= */
@@ -3571,7 +3571,7 @@ async function delVeh(id){if(!confirm('Delete this vehicle? Past mileage stays o
 
 /* ================= MODAL ================= */
 function modal(h){$('#modal').innerHTML=h;$('#ov').classList.add('show');$('#ov').scrollTop=0;hydratePhotos();addrAutoAll();const t=document.querySelector('#modal .thr');if(t)t.scrollTop=t.scrollHeight}
-function closeM(){$('#ov').classList.remove('show');$('#modal').innerHTML=''}
+function closeM(){$('#ov').classList.remove('show');$('#modal').innerHTML='';if(window.__back&&edit&&edit.col==='estimates'){const b=window.__back;window.__back='';setTimeout(()=>{location.href=b},0)}}
 $('#ov').addEventListener('mousedown',e=>{if(e.target.id==='ov')closeM()});
 $('#ov2').addEventListener('mousedown',e=>{if(e.target.id==='ov2')closeM2()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#ov2').classList.contains('show'))closeM2();else closeM()}});
