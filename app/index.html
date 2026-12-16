@@ -2643,7 +2643,7 @@ function estBillTag(e){if(e.status!=='Approved')return'';const b=estBill(e);
   return ` <span class="badge" title="${esc(b.invs.map(i=>i.number+' '+i.status).join(', '))}" style="background:${r[1]}1a;color:${r[1]}">${r[0]}</span>`+jobTag(e)}
 // "own proposals only" roles (perm own_only, e.g. Sales PM): lists show only the proposals they created
 const ownOnly=()=>!!sb&&!isAdmin()&&((me&&me.perms)||[]).includes('own_only');
-const myEsts=()=>ownOnly()?S.estimates.filter(e=>(e.createdBy&&e.createdBy===me.id)||(!e.createdBy&&e.createdByName&&e.createdByName===me.name)):S.estimates;
+const myEsts=()=>ownOnly()?S.estimates.filter(e=>e.rebateId||(e.createdBy&&e.createdBy===me.id)||(!e.createdBy&&e.createdByName&&e.createdByName===me.name)):S.estimates;
 function openEst(id,pre){
   let e=id?JSON.parse(JSON.stringify(byId('estimates',id))):{id:uid(),number:proNum(pre&&pre.rebate?'B':'R'),jobType:pre&&pre.rebate?'B':'R',status:'Draft',date:today(),options:[{name:'Option 1',desc:'',items:[],lines:[]}],selected:null,createdBy:me&&me.id,createdByName:me&&me.name,pro:(pre&&pre.byTech)?null:{...PRO_DEF,scope:'',exclusions:PRO_EXCL.join('\n'),pay:'deposit'},...(pre||{})};
   if(!e.options){e.options=[{name:'Option 1',desc:'',items:e.items||[]}]}
