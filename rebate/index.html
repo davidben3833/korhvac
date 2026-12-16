@@ -554,7 +554,8 @@ async function proposalTab(){const{p,opts}=P;
       const id=await buildProposal({sel,mode,labor,mk,tax,dep});toast('Proposal created — opening the editor');openProposal(id)}
     catch(err){toast(err.message);b.disabled=false;b.textContent='Build proposal'}}}
 function optBuild(opt,units,labor,io,fo){
-  const ACC=u=>{const sp=u.specs||{};const a=[sp.economizer==='Yes'&&'economizer',sp.enthalpy==='Yes'&&'enthalpy sensor',sp.co2==='Yes'&&'CO2 sensor',sp.smoke==='Yes'&&'smoke detector',sp.curb==='Yes'&&'curb adapter'].filter(Boolean);return a.length?' with '+a.join(', ').replace(/, ([^,]*)$/,' and $1'):''};
+  // rebate program: every rooftop / packaged unit always gets economizer, CO2 sensor, enthalpy sensor and thermostat
+  const ACC=u=>{const sp=u.specs||{};const pk=/rtu|roof|packag/i.test(u.equipment_type||'');const a=[(pk||sp.economizer==='Yes')&&'economizer',(pk||sp.co2==='Yes')&&'CO2 sensor',(pk||sp.enthalpy==='Yes')&&'enthalpy sensor',pk&&'thermostat',sp.smoke==='Yes'&&'smoke detector',sp.curb==='Yes'&&'curb adapter'].filter(Boolean);return a.length?' with '+a.join(', ').replace(/, ([^,]*)$/,' and $1'):''};
   const itm=u=>opt?(P.items||[]).find(i=>i.option_id===opt&&i.unit_id===u.id):null;
   const V=u=>{const it=itm(u)||{};return{tag:it.unit_label||u.tag||u.equipment_type||'Unit',type:it.unit_type||u.equipment_type||'Unit',tons:it.tons??u.tonnage}};
   const tag=u=>V(u).tag,ton=u=>V(u).tons?(+V(u).tons)+'-Ton ':'';
@@ -593,7 +594,7 @@ async function buildProposal({sel,mode,labor,mk,tax,dep}){const{p}=P;const picks
   const number=`B-${yy}-${String(m+1).padStart(3,'0')}-01`,today=new Date().toISOString().slice(0,10);
   const row={number,customer_id:p.customer_id,title:p.title||'Equipment replacement',date:today,valid_days:30,status:'Draft',selected:null,
     options:built.map((b,i)=>({name:(b.opt?((P.opts.find(o=>o.id===b.opt)||{}).name||'Option '+(i+1)):'Option 1')+(built.length>1?' — '+({fi:'Furnish & install',io:'Install only',fo:'Furnish only'}[b.mode]||''):''),desc:'',items:[],lines:b.lines})),
-    extra:{rebate:'Yes',jobType:'B',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:`Rebate project ${p.number||''}. Built from ${sel&&sel.length?'option(s) '+sel.map(x=>'“'+((P.opts.find(o=>o.id===x.id)||{}).name||'')+'”').join(', '):'the survey'}.`,scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
+    extra:{rebate:'Yes',jobType:'B',rebateId:p.id,pro:{markup:mk,tax,roundTo:100,deposit:dep,depositManual:1,pay:'deposit',site:p.site||'',drawings:'N/A',dated:'N/A',jobdesc:'',scope:scope.join('\n'),exclusions:EXCL.join('\n')}}};
   const ins=(await q(sb.from('estimates').insert(row).select('id')))[0];
   await q(sb.from('rebates').update({estimate_id:ins.id}).eq('id',p.id));p.estimate_id=ins.id;
   await event(p.id,`Proposal ${number} created${sel&&sel.length?' with '+sel.length+' option(s)':''}`);return ins.id}
