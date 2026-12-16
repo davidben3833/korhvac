@@ -2059,7 +2059,7 @@ function mcDoc(a){const c=byId('customers',a.customerId)||{},co=company(),p={...
   const groups={};units.forEach(u=>{(groups[u.type]=groups[u.type]||new Set());(u.tasks||[]).forEach(t=>t[0]&&(+t[3]||2)<=mcTier(a,u)&&groups[u.type].add(t[0]))});const tierTot=[1,2,3].map(t=>mcCalc(a,t).total);
   const li=a=>a.map(x=>`<li>${esc(x)}</li>`).join('');
   let h=`<div class="pdoc"><div class="lh"><div>${INV_LOGO}</div><div class="r">${esc(co.website||'www.korhvac.com')}<br>Phone: ${esc(co.phone||'')}</div></div>
-  <div class="sub"><span>${esc((co.address||'').replace(/\n/g,', '))}</span><span>Email: ${esc((me&&me.email)||co.email||'')}</span></div>
+  <div class="sub"><span>${esc((co.address||'').replace(/\n/g,', '))}</span><span>Email: ${esc((e.rebateId?(((S.techs||[]).find(t=>t.id===e.createdBy||t.userId===e.createdBy)||{}).email||'david@korhvac.com'):'')||(me&&me.email)||co.email||'')}</span></div>
   <div class="pbox"><b>MAINTENANCE CONTRACT #${esc(a.number)}</b><span>${fdate(a.date||today())}</span></div>
   <div class="ct"><div><b>Contact:</b> ${esc(c.name||'')}<br><b>Company:</b> ${esc(c.company||c.name||'')}${two(c.address).map(x=>'<br>'+esc(x)).join('')}${c.phone?'<br>'+esc(c.phone):''}</div>
    <div class="r"><b>Project:</b> ${esc(a.name||'HVAC Maintenance')}<br>${c.email?`<b>Email:</b> ${esc(c.email)}<br>`:''}${two(site).map(x=>esc(x)+'<br>').join('')}<b>Estimator:</b> ${esc(est)}</div></div>
@@ -2495,12 +2495,12 @@ function proTerms(e,co,price){const L=co.legalName||co.name||'KOR HVAC LLC',txt=
     l=esc(l).replace(/\{company\}/g,esc(L)).replace(/\{price\}/g,price);
     if(l.startsWith('# ')){close();out+=`<h5>${l.slice(2)}</h5>`}else if(/^[-•] /.test(l)){if(!ul){out+='<ul>';ul=true}out+=`<li>${l.slice(2)}</li>`}else{close();out+=`<p>${l}</p>`}});
   close();return `<div class="tch">Terms and Conditions</div><div class="tc">${out}</div>`}
-function proDoc(e){const c=byId('customers',e.customerId)||{},co=company(),p={...PRO_DEF,...e.pro},L=co.legalName||co.name||'KOR HVAC LLC';
-  const est=(e.createdByName)||(me&&me.name)||'';const site=p.site??c.address??'';const sp=s=>esc(s||'').replace(/\n/g,'<br>');
+function proDoc(e){const c=byId('customers',e.customerId)||e.client||{},co=company(),p={...PRO_DEF,...e.pro},L=co.legalName||co.name||'KOR HVAC LLC';
+  const est=(e.createdByName)||((S.techs||[]).find(t=>t.id===e.createdBy||t.userId===e.createdBy)||{}).name||(e.rebateId?'David':'')||(me&&me.name)||'';const site=p.site??c.address??'';const sp=s=>esc(s||'').replace(/\n/g,'<br>');
   const two=a=>{a=String(a||'').trim();if(!a)return[];if(a.includes('\n'))return a.split('\n').map(s=>s.trim()).filter(Boolean);const i=a.indexOf(',');return i<0?[a]:[a.slice(0,i).trim(),a.slice(i+1).trim()]};const addr=two(c.address),saddr=two(site);
   const opts=e.options.map(o=>({o,c:proCalc(e,o)}));const sel=e.selected!=null&&opts[e.selected]?[opts[e.selected]]:opts;const priceTxt=sel.map(x=>money(x.c.price)).join(' / ');
   return `<div class="pdoc"><div class="lh"><div>${INV_LOGO}</div><div class="r">${esc(co.website||'www.korhvac.com')}<br>Phone: ${esc(co.phone||'')}</div></div>
-  <div class="sub"><span>${esc((co.address||'').replace(/\n/g,', '))}</span><span>Email: ${esc((me&&me.email)||co.email||'')}</span></div>
+  <div class="sub"><span>${esc((co.address||'').replace(/\n/g,', '))}</span><span>Email: ${esc((e.rebateId?(((S.techs||[]).find(t=>t.id===e.createdBy||t.userId===e.createdBy)||{}).email||'david@korhvac.com'):'')||(me&&me.email)||co.email||'')}</span></div>
   <div class="pbox"><b>PROPOSAL #${esc(e.number)}</b><span>${fdate(e.date)}</span></div>
   <div class="ct"><div><b>Contact:</b> ${esc(c.contact||c.name||'')}<br><b>Company:</b> ${esc(c.company||c.name||'')}${addr.map(a=>'<br>'+esc(a)).join('')}${c.phone?'<br>'+esc(c.phone):''}</div>
    <div class="r"><b>Project:</b> ${esc(e.title||'')}<br>${c.email?`<b>Email:</b> ${esc(c.email)}<br>`:''}${saddr.map(a=>esc(a)+'<br>').join('')}<b>Estimator:</b> ${esc(est)}</div></div>
@@ -2648,7 +2648,9 @@ function openEst(id,pre){
   let e=id?JSON.parse(JSON.stringify(byId('estimates',id))):{id:uid(),number:proNum(pre&&pre.rebate?'B':'R'),jobType:pre&&pre.rebate?'B':'R',status:'Draft',date:today(),options:[{name:'Option 1',desc:'',items:[],lines:[]}],selected:null,createdBy:me&&me.id,createdByName:me&&me.name,pro:(pre&&pre.byTech)?null:{...PRO_DEF,scope:'',exclusions:PRO_EXCL.join('\n'),pay:'deposit'},...(pre||{})};
   if(!e.options){e.options=[{name:'Option 1',desc:'',items:e.items||[]}]}
   if(!id&&isSvc(e))svcDefaults(e);
-  edit={col:'estimates',obj:e};drawEst();}
+  edit={col:'estimates',obj:e};drawEst();
+  // the customer isn't in this user's list yet (e.g. a rebate client) → fetch it so the proposal shows the client name and address
+  if(sb&&e.customerId&&!byId('customers',e.customerId))sb.from('customers').select('*').eq('id',e.customerId).maybeSingle().then(({data})=>{if(data&&!byId('customers',data.id)){S.customers.push(fromRow('customers',data));if(edit&&edit.obj===e)drawEst()}});}
 // Service / repair proposals (job type S) use the short form: no drawings/dated, short terms, short exclusions, payment on completion.
 function svcDefaults(e){if(!e.pro)return;e.pro.pay='completion';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL.join('\n'))e.pro.exclusions=PRO_EXCL_SVC.join('\n')}
 function fullDefaults(e){if(!e.pro)return;if(e.pro.pay==='completion')e.pro.pay='deposit';const ex=String(e.pro.exclusions??'').trim();if(!ex||ex===PRO_EXCL_SVC.join('\n'))e.pro.exclusions=PRO_EXCL.join('\n')}
