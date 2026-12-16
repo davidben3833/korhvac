@@ -199,7 +199,7 @@ function editProject(p={}){
   <div><label>Rebate program</label><input id="pg" value="${esc(p.program||'')}" placeholder="e.g. NJ Clean Energy / PSE&G"></div>
   <div><label>Rebate company</label><input id="co" value="${esc(p.company||'')}"></div>
   <div><label>Application #</label><input id="an" value="${esc(p.app_no||'')}"></div>
-  <div><label>Stage</label><select id="sg">${STAGES.map(s=>`<option ${s===(p.stage||'Survey')?'selected':''}>${s}</option>`).join('')}</select></div></div>
+  <div><label>Stage</label><select id="sg">${STAGES.filter(s=>isAdm()||!['Paid','Closed'].includes(s)||s===p.stage).map(s=>`<option ${s===(p.stage||'Survey')?'selected':''}>${s}</option>`).join('')}</select></div></div>
   <label>Notes</label><textarea id="n">${esc(p.notes||'')}</textarea>
   <div class="row" style="margin-top:14px"><button class="pri" id="sv">Save</button><button id="cx">Cancel</button></div>`);
   m.querySelector('#cx').onclick=()=>m.remove();
@@ -248,7 +248,7 @@ function drawProject(){
   if($('#del'))$('#del').onclick=async()=>{const typed=prompt(`Delete ${p.number} — ${p.title||''}?\n\nThe partner will no longer see it. You can restore it later from Projects → 🗑 Deleted.\n\nType ${p.number} to confirm:`);if(typed===null)return;if(typed.trim().toUpperCase()!==String(p.number).toUpperCase()){toast('Not deleted — the number didn’t match');return}
     await q(sb.from('rebates').update({deleted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq('id',p.id));await event(p.id,'Project deleted');p.deleted_at=new Date().toISOString();toast(p.number+' deleted');location.hash=''};
   if($('#rst'))$('#rst').onclick=async()=>{await q(sb.from('rebates').update({deleted_at:null}).eq('id',p.id));await event(p.id,'Project restored');p.deleted_at=null;toast('Restored');route()};
-  document.querySelectorAll('[data-stage]').forEach(s=>s.onclick=async()=>{if(s.dataset.stage===p.stage)return;await q(sb.from('rebates').update({stage:s.dataset.stage,updated_at:new Date().toISOString()}).eq('id',p.id));await event(p.id,'Stage → '+s.dataset.stage);await loadAll();projectView()});
+  document.querySelectorAll('[data-stage]').forEach(s=>s.onclick=async()=>{if(s.dataset.stage===p.stage)return;if(['Paid','Closed'].includes(s.dataset.stage)&&!isAdm())return toast('Only David or Avi can mark a project Paid or Closed');await q(sb.from('rebates').update({stage:s.dataset.stage,updated_at:new Date().toISOString()}).eq('id',p.id));await event(p.id,'Stage → '+s.dataset.stage);await loadAll();projectView()});
   document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{V.tab=b.dataset.tab;drawProject()});
   ({survey:surveyTab,table:tableTab,options:optionsTab,pricing:pricingTab,proposal:proposalTab,files:filesTab,activity:activityTab})[tab]();
 }
