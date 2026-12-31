@@ -1783,7 +1783,7 @@ function render(){try{korBtn();gsBtn()}catch(_){}
   $('#nav').innerHTML=NAV.filter(n=>n.length===1||isAdmin()||canSee(n[0])).map(n=>n.length===1?`<div class="grp">${n[0]}</div>`:`<a href="#${n[0]}" class="${n[0]===view?'on':''}"><span>${n[1]}</span>${n[2]}</a>`).join('');
   mDraw();
   const fn={dashboard:vDash,calls:vCalls,dispatch:vDispatch,map:vMap,messages:vMsgs,users:vUsers,jobs:vJobs,tech:vTech,customers:vCust,equipment:vEquip,agreements:vAgr,estimates:vEst,projects:vProj,invoices:vInv,rebates:vReb,agents:vAgents,prices:vPrices,suppliers:vSup,subs:vSubs,history:vHist,companydocs:vCdocs,airules:vAIR,pos:vPOs,expenses:vExp,jobfiles:vJobFiles,reports:vReports,payroll:vPayroll,profit:vProfit,techs:vTechs,fleet:vFleet,pricebook:vPB,settings:vSettings}[view]||vDash;
-  $('#main').innerHTML=fn();
+  try{$("#main").innerHTML=fn()}catch(e){console.error(e);$("#main").innerHTML=`<div class="empty">This page hit an error. Refresh the app; if it keeps happening, tell Claude.<div class="mut small">${esc(String(e&&e.message||e))}</div></div>`}
   if(aid&&!$('#ov').contains(a)&&!$('#ov2').contains(a)){const e=document.getElementById(aid);if(e){e.focus();try{if(sel!=null)e.setSelectionRange(sel,sel)}catch(_){}}}
   if(view==='dispatch'){wireDnD();loadDispAlerts()}
   if(view==='tech')wireTech();
@@ -3512,7 +3512,7 @@ function rebTabs(){const p=UI.rbTab==='portal',o=UI.rbTab==='old';return `<div c
 const RBST=['Survey','Pricing requested','Quotes received','Submitted','Pre-approved','Installed','Paid','Closed'];
 let RBT=null,RBT_AT=0;
 var RBIN=[];
-async function rbtLoad(force){if(!force&&RBT&&Date.now()-RBT_AT<60000)return;RBT_AT=Date.now();const [{data,error},{data:inb}]=await Promise.all([sb.rpc('office_rebate_tracker'),sb.from('rebate_mail_inbox').select('*').in('status',['Unfiled','Inbox']).order('received_at',{ascending:false}).limit(40)]);if(!error){RBT=data||[];RBIN=inb||[];if(view==='rebates'||view==='dashboard')render()}}
+async function rbtLoad(force){if(typeof sb==="undefined"||!sb)return;if(!force&&RBT&&Date.now()-RBT_AT<60000)return;RBT_AT=Date.now();const [{data,error},{data:inb}]=await Promise.all([sb.rpc('office_rebate_tracker'),sb.from('rebate_mail_inbox').select('*').in('status',['Unfiled','Inbox']).order('received_at',{ascending:false}).limit(40)]);if(!error){RBT=data||[];RBIN=inb||[];if(view==='rebates'||view==='dashboard')render()}}
 // one tidy row per email: who / subject / files, then ONE "File to…" list (rebate projects + jobs together) and ONE "Do…" list
 function inbRow(m,showRebateHelp){const pr=(RBT||[]).filter(r=>!['Paid','Closed'].includes(r.stage));const sug=m.suggested_rebate&&pr.find(r=>r.id===m.suggested_rebate);
   const jobs=(S.jobs||[]).filter(j=>!['Canceled','Cancelled','Closed'].includes(j.status)).slice().sort((a,b)=>String(b.date||'').localeCompare(String(a.date||'')));
