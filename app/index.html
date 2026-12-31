@@ -1920,6 +1920,7 @@ function setStatus(id,s){const j=byId('jobs',id);if(!j)return;const n={...j,stat
 /* ================= LIVE MAP (GPS) ================= */
 let lmap=null;
 function ago(iso){const m=Math.round((Date.now()-new Date(iso))/60000);return m<1?'just now':m<60?m+' min ago':Math.round(m/60)+' h ago'}
+function rbAgo(t){if(!t)return'';const m=Math.round((Date.now()-new Date(t))/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
 function sampleLive(){
   const base=[[40.5187,-74.4121],[40.3573,-74.6672],[40.7357,-74.1724],[40.2171,-74.7429],[40.8676,-74.1477],[40.5795,-74.2696]];
   const techs=crew().filter(t=>t.active!==false);const list=techs.length?techs:[{id:'s1',name:'Jim Carter',color:'#2f6fde'},{id:'s2',name:'Mike Reyes',color:'#1f9d55'},{id:'s3',name:'Sam Lee',color:'#8e44ad'}];
