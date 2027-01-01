@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>KOR HVAC — photo copy</title>
+<style>body{font:14px system-ui,sans-serif;margin:40px;color:#222}</style></head>
+<body><h2>Copying rebate photos to BHVAC</h2><p id="st">Starting…</p><p class="small">Keep this window open until the BHVAC tab says it's done.</p>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// One-time helper: hands rebate photo files from KOR storage to the BHVAC app window that opened it.
+// Only answers the BHVAC app, only for a signed-in KOR master admin, only for rebate-files paths. Read-only on KOR.
+(async function(){
+  const ALLOW='https://davidben3833.github.io', st=document.getElementById('st');
+  const sb=supabase.createClient('https://bljdqwbbcfgouuekcqxl.supabase.co','sb_publishable_0s8YO90VzMEQRijvflJH3Q_p7rODDYS');
+  const {data:me}=await sb.rpc('office_me');
+  if(!me||!me.master){st.textContent='Sign in to korhvac.com/app as the master admin first, then try again.';if(window.opener)window.opener.postMessage({bridge:'denied'},ALLOW);return}
+  let n=0;
+  window.addEventListener('message',async ev=>{
+    if(ev.origin!==ALLOW||!ev.data||!ev.data.path)return;
+    const {id,path}=ev.data;
+    if(!/^[0-9a-f-]{36}\/[^.][^]*$/.test(path)||path.includes('..')){ev.source.postMessage({id,error:'bad path'},ALLOW);return}
+    const {data,error}=await sb.storage.from('rebate-files').download(path);
+    if(error){ev.source.postMessage({id,error:error.message||'download failed'},ALLOW);return}
+    n++;st.textContent='Files sent: '+n;
+    ev.source.postMessage({id,blob:data,type:data.type},ALLOW);
+  });
+  st.textContent='Ready.';
+  if(window.opener)window.opener.postMessage({bridge:'ready'},ALLOW);
+})();
+</script></body></html>
